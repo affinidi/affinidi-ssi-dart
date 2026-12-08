@@ -144,9 +144,8 @@ final class JwtDm1Suite
     final issuerFromIss = _issuerId(iss);
     if (iss != null && issuerFromIss == null) return false;
     final vcClaim = payload['vc'];
-    final embeddedIssuer = vcClaim is Map<String, dynamic>
-        ? vcClaim['issuer']
-        : null;
+    final embeddedIssuer =
+        vcClaim is Map<String, dynamic> ? vcClaim['issuer'] : null;
     final embeddedIssuerId = _issuerId(embeddedIssuer);
     if (embeddedIssuer != null && embeddedIssuerId == null) return false;
     final issuerIds = {issuerFromIss, embeddedIssuerId}..remove(null);
@@ -180,10 +179,10 @@ final class JwtDm1Suite
   }
 
   static String? _issuerId(Object? issuer) => switch (issuer) {
-    final String id => id,
-    {'id': final String id} => id,
-    _ => null,
-  };
+        final String id => id,
+        {'id': final String id} => id,
+        _ => null,
+      };
 
   @override
   String present(JwtVcDataModelV1 input) {
