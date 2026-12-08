@@ -3,6 +3,33 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-08
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`ssi` - `v3.9.7`](#ssi---v397)
+
+---
+
+#### `ssi` - `v3.9.7`
+
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query ([#306](https://github.com/affinidi/affinidi-ssi-dart/issues/306)).
+   Behaviour change: a JWT VC whose signing key DID is not its issuer, or whose `kid` carries a query, no longer verifies.
+
+## 3.9.7
+
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query ([#306](https://github.com/affinidi/affinidi-ssi-dart/issues/306)).
+   Behaviour change: a JWT VC whose signing key DID is not its issuer, or whose `kid` carries a query, no longer verifies.
+
+
 ## 2026-09-01
 
 ### Changes
