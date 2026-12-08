@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:base_codecs/base_codecs.dart';
 import 'package:ssi/ssi.dart';
 import 'package:test/test.dart';
@@ -157,6 +160,31 @@ void main() {
             verifiableCredential as JwtVcDataModelV1,
           ),
           false,
+        );
+      });
+
+      test('its signature is valid for the key named in its kid', () async {
+        // The issuer check rejects this credential first, so check the
+        // signature on its own to keep a positive third-party signature test.
+        final segments = (verifiableCredential as JwtVcDataModelV1).serialized
+            .split('.');
+        List<int> decode(String s) => base64Url.decode(base64Url.normalize(s));
+        final header =
+            jsonDecode(utf8.decode(decode(segments[0])))
+                as Map<String, dynamic>;
+        final kid = header['kid'] as String;
+        final verifier = await DidVerifier.create(
+          algorithm: SignatureScheme.fromAlg(header['alg'] as String),
+          kid: kid,
+          issuerDid: kid.split('#').first,
+        );
+
+        expect(
+          verifier.verify(
+            ascii.encode('${segments[0]}.${segments[1]}'),
+            Uint8List.fromList(decode(segments[2])),
+          ),
+          isTrue,
         );
       });
 

@@ -130,20 +130,32 @@ final class JwtDm1Suite
     final toSign = ascii.encode('$encodedHeader.$encodedPayload');
 
     final kid = decodedHeader['kid'];
-    if (kid is! String) return false;
-    final parsedKid = Uri.tryParse(kid);
-    if (parsedKid == null) return false;
-    final did = parsedKid.removeFragment();
+    if (kid is! String || Uri.tryParse(kid) == null) return false;
+    // A query on the kid (for example `?versionTime=`) makes a resolver read
+    // another version of the DID document, so a key that was rotated out could
+    // sign as the current issuer. Only a plain DID URL is accepted.
+    if (kid.contains('?')) return false;
+    // One string, used both for the issuer comparison and for the resolver.
+    final signingKeyDid = Uri.parse(kid).removeFragment().toString();
 
+    // Decode the payload again instead of reading `input.jws.payload`: parsing
+    // overwrites `vc.issuer` with `iss`, so the parsed payload always shows the
+    // two agreeing. Only the raw token shows whether they differ.
     final payload =
         jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedPayload)))
             as Map<String, dynamic>;
+    // The object form of `iss` ({"id": ...}) is accepted because credentials
+    // issued that way exist (see the Ed25519 fixture); anything else is not.
+    final iss = payload['iss'];
+    final issuerFromIss = _issuerId(iss);
+    if (iss != null && issuerFromIss == null) return false;
     final vcClaim = payload['vc'];
-    final issuerIds = {
-      _issuerId(payload['iss']),
-      _issuerId(vcClaim is Map<String, dynamic> ? vcClaim['issuer'] : null),
-    }..remove(null);
-    final signingKeyDid = kid.split('#').first.split('?').first;
+    final embeddedIssuer = vcClaim is Map<String, dynamic>
+        ? vcClaim['issuer']
+        : null;
+    final embeddedIssuerId = _issuerId(embeddedIssuer);
+    if (embeddedIssuer != null && embeddedIssuerId == null) return false;
+    final issuerIds = {issuerFromIss, embeddedIssuerId}..remove(null);
     if (issuerIds.length != 1 || issuerIds.single != signingKeyDid) {
       return false;
     }
@@ -156,7 +168,7 @@ final class JwtDm1Suite
     final verifier = await DidVerifier.create(
       algorithm: algorithm,
       kid: kid,
-      issuerDid: did.toString(),
+      issuerDid: signingKeyDid,
       didResolver: didResolver,
     );
 

@@ -61,16 +61,6 @@ void main() {
       expect(await suite.verifyIntegrity(credential), isTrue);
     });
 
-    test('accepts an issuer given as an object with an id', () async {
-      final issuer = await createSigner(1);
-      final credential = await signJwtVc(
-        issuer,
-        issuerClaim: {'id': issuer.did},
-      );
-
-      expect(await suite.verifyIntegrity(credential), isTrue);
-    });
-
     test('accepts a matching issuer inside the vc claim', () async {
       final issuer = await createSigner(1);
       final credential = await signJwtVc(
@@ -127,15 +117,52 @@ void main() {
       expect(await suite.verifyIntegrity(credential), isFalse);
     });
 
+    test('rejects a kid that carries a query', () async {
+      final issuer = await createSigner(1);
+      // The issuer is named with the same query as the kid, so only the
+      // explicit rejection of a query stops this token.
+      final didWithQuery = '${issuer.did}?versionTime=2020-01-01T00:00:00Z';
+      final credential = await signJwtVc(
+        issuer,
+        issuerClaim: didWithQuery,
+        embeddedIssuer: didWithQuery,
+        headerOverrides: {
+          'kid': '$didWithQuery#${issuer.didKeyId.split('#').last}',
+        },
+      );
+
+      expect(await suite.verifyIntegrity(credential), isFalse);
+    });
+
+    test('accepts an object-form iss claim naming the signer', () async {
+      final issuer = await createSigner(1);
+      final credential = await signJwtVc(
+        issuer,
+        issuerClaim: {'id': issuer.did},
+      );
+
+      expect(await suite.verifyIntegrity(credential), isTrue);
+    });
+
+    test('rejects an object-form iss claim naming someone else', () async {
+      final attacker = await createSigner(1);
+      final victim = await createSigner(2);
+      final credential = await signJwtVc(
+        attacker,
+        issuerClaim: {'id': victim.did},
+      );
+
+      expect(await suite.verifyIntegrity(credential), isFalse);
+    });
+
     test(
-      'rejects a credential whose kid DID differs from its issuer',
+      'rejects a vc.issuer that is neither a string nor an object',
       () async {
-        final attacker = await createSigner(1);
-        final other = await createSigner(2);
+        final issuer = await createSigner(1);
         final credential = await signJwtVc(
-          attacker,
-          issuerClaim: attacker.did,
-          headerOverrides: {'kid': other.didKeyId},
+          issuer,
+          issuerClaim: issuer.did,
+          embeddedIssuer: [issuer.did],
         );
 
         expect(await suite.verifyIntegrity(credential), isFalse);
