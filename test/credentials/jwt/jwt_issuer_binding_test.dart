@@ -142,6 +142,31 @@ void main() {
       },
     );
 
+    test('returns false instead of throwing for a malformed kid', () async {
+      final issuer = await createSigner(1);
+      final credential = await signJwtVc(
+        issuer,
+        issuerClaim: issuer.did,
+        headerOverrides: {'kid': 'http://[::1#key-1'},
+      );
+
+      expect(await suite.verifyIntegrity(credential), isFalse);
+    });
+
+    test(
+      'returns false instead of throwing for a kid that is not a string',
+      () async {
+        final issuer = await createSigner(1);
+        final credential = await signJwtVc(
+          issuer,
+          issuerClaim: issuer.did,
+          headerOverrides: {'kid': 123},
+        );
+
+        expect(await suite.verifyIntegrity(credential), isFalse);
+      },
+    );
+
     test('accepts an issuer given only inside the vc claim', () async {
       final issuer = await createSigner(1);
       final credential = await signJwtVc(

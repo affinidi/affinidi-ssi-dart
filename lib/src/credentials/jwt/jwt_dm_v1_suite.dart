@@ -129,15 +129,19 @@ final class JwtDm1Suite
 
     final toSign = ascii.encode('$encodedHeader.$encodedPayload');
 
-    final kid = decodedHeader['kid'] as String;
-    final did = Uri.parse(kid).removeFragment();
+    final kid = decodedHeader['kid'];
+    if (kid is! String) return false;
+    final parsedKid = Uri.tryParse(kid);
+    if (parsedKid == null) return false;
+    final did = parsedKid.removeFragment();
 
     final payload =
         jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedPayload)))
             as Map<String, dynamic>;
+    final vcClaim = payload['vc'];
     final issuerIds = {
       _issuerId(payload['iss']),
-      _issuerId((payload['vc'] as Map<String, dynamic>)['issuer']),
+      _issuerId(vcClaim is Map<String, dynamic> ? vcClaim['issuer'] : null),
     }..remove(null);
     final signingKeyDid = kid.split('#').first.split('?').first;
     if (issuerIds.length != 1 || issuerIds.single != signingKeyDid) {
@@ -151,7 +155,7 @@ final class JwtDm1Suite
 
     final verifier = await DidVerifier.create(
       algorithm: algorithm,
-      kid: decodedHeader['kid'] as String?,
+      kid: kid,
       issuerDid: did.toString(),
       didResolver: didResolver,
     );
