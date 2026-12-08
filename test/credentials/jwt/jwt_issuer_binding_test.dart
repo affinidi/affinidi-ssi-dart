@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 void main() {
   final suite = JwtDm1Suite();
+  final documents = <String, DidDocument>{};
 
   Future<DidSigner> createSigner(int seedOffset) async {
     final wallet = Bip32Wallet.fromSeed(
@@ -12,6 +13,7 @@ void main() {
     );
     final key = await wallet.generateKey(keyId: "m/44'/60'/0'/0'/0'");
     final document = DidKey.generateDocument(key.publicKey);
+    documents[document.id] = document;
     return DidSigner(
       did: document.id,
       didKeyId: document.verificationMethod[0].id,
@@ -117,21 +119,47 @@ void main() {
       expect(await suite.verifyIntegrity(credential), isFalse);
     });
 
-    test('rejects a kid that carries a query', () async {
-      final issuer = await createSigner(1);
-      // The issuer is named with the same query as the kid, so only the
-      // explicit rejection of a query stops this token.
-      final didWithQuery = '${issuer.did}?versionTime=2020-01-01T00:00:00Z';
-      final credential = await signJwtVc(
-        issuer,
-        issuerClaim: didWithQuery,
-        embeddedIssuer: didWithQuery,
-        headerOverrides: {
-          'kid': '$didWithQuery#${issuer.didKeyId.split('#').last}',
+    group('with a did:webvh issuer whose kid is pinned to a version', () {
+      const webvhDid = 'did:webvh:QmScid:example.com';
+
+      Future<(JwtVcDataModelV1, DidResolver)> versionedCredential(
+        String did,
+      ) async {
+        final signer = await createSigner(1);
+        final fragment = signer.didKeyId.split('#').last;
+        final credential = await signJwtVc(
+          signer,
+          issuerClaim: did,
+          embeddedIssuer: did,
+          headerOverrides: {'kid': '$did#$fragment'},
+        );
+        // Stands in for a resolver that serves a document holding the signer's
+        // key, as a did:webvh resolver does for a historical version.
+        return (credential, _FixedDidResolver(documents[signer.did]!));
+      }
+
+      test('accepts it when the kid has no query', () async {
+        final (credential, resolver) = await versionedCredential(webvhDid);
+
+        expect(
+          await suite.verifyIntegrity(credential, didResolver: resolver),
+          isTrue,
+        );
+      });
+
+      test(
+        'rejects a kid with a query, so a rotated-out key cannot sign as the issuer',
+        () async {
+          final (credential, resolver) = await versionedCredential(
+            '$webvhDid?versionId=1-QmOld',
+          );
+
+          expect(
+            await suite.verifyIntegrity(credential, didResolver: resolver),
+            isFalse,
+          );
         },
       );
-
-      expect(await suite.verifyIntegrity(credential), isFalse);
     });
 
     test('accepts an object-form iss claim naming the signer', () async {
@@ -222,4 +250,13 @@ void main() {
       },
     );
   });
+}
+
+class _FixedDidResolver implements DidResolver {
+  _FixedDidResolver(this._document);
+
+  final DidDocument _document;
+
+  @override
+  Future<DidDocument> resolveDid(String did) async => _document;
 }
