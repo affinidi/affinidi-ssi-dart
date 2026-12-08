@@ -57,7 +57,7 @@ melos:
       noSelect: true
       packageFilters:
         includePrivatePackages: false
-        diff: origin/main
+        diff: origin/fix/x25519_v3.9.5
     analyze:
       exec: dart analyze .
       concurrency: 4
@@ -65,7 +65,7 @@ melos:
       noSelect: true
       packageFilters:
         includePrivatePackages: false
-        diff: origin/main
+        diff: origin/fix/x25519_v3.9.5
     test:
       run: |
         melos run test-dart
