@@ -3,6 +3,39 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-08
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`ssi` - `v4.4.0`](#ssi---v440)
+
+---
+
+#### `ssi` - `v4.4.0`
+
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query ([#306](https://github.com/affinidi/affinidi-ssi-dart/issues/306)).
+ - **FIX**: emit proof `created` as a UTC dateTimeStamp ([#305](https://github.com/affinidi/affinidi-ssi-dart/issues/305)).
+ - **FIX**: upgrade minimum sdk version from 3.6.0 to 3.10.0 ([#299](https://github.com/affinidi/affinidi-ssi-dart/issues/299)).
+ - **FIX**: upgrade ecdsa, elliptic, and pqcrypto to latest major versions ([#301](https://github.com/affinidi/affinidi-ssi-dart/issues/301)).
+ - **FEAT**: support Ed25519 key generation and verification in WebAssembly environments. ([#300](https://github.com/affinidi/affinidi-ssi-dart/issues/300)).
+
+## 4.4.0
+
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query ([#306](https://github.com/affinidi/affinidi-ssi-dart/issues/306)).
+ - **FIX**: emit proof `created` as a UTC dateTimeStamp ([#305](https://github.com/affinidi/affinidi-ssi-dart/issues/305)).
+ - **FIX**: upgrade minimum sdk version from 3.6.0 to 3.10.0 ([#299](https://github.com/affinidi/affinidi-ssi-dart/issues/299)).
+ - **FIX**: upgrade ecdsa, elliptic, and pqcrypto to latest major versions ([#301](https://github.com/affinidi/affinidi-ssi-dart/issues/301)).
+ - **FEAT**: support Ed25519 key generation and verification in WebAssembly environments. ([#300](https://github.com/affinidi/affinidi-ssi-dart/issues/300)).
+
+
 ## 2026-09-16
 
 ### Changes
