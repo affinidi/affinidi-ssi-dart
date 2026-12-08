@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:base_codecs/base_codecs.dart';
 import 'package:ssi/ssi.dart';
 import 'package:test/test.dart';
@@ -151,12 +154,37 @@ void main() {
         verifiableCredential = UniversalParser.parse(data);
       });
 
-      test('it has correct signature', () async {
+      test('it rejects a signature whose key is not the issuer', () async {
         expect(
           await JwtDm1Suite().verifyIntegrity(
             verifiableCredential as JwtVcDataModelV1,
           ),
-          true,
+          false,
+        );
+      });
+
+      test('its signature is valid for the key named in its kid', () async {
+        // The issuer check rejects this credential first, so check the
+        // signature on its own to keep a positive third-party signature test.
+        final segments = (verifiableCredential as JwtVcDataModelV1).serialized
+            .split('.');
+        List<int> decode(String s) => base64Url.decode(base64Url.normalize(s));
+        final header =
+            jsonDecode(utf8.decode(decode(segments[0])))
+                as Map<String, dynamic>;
+        final kid = header['kid'] as String;
+        final verifier = await DidVerifier.create(
+          algorithm: SignatureScheme.fromAlg(header['alg'] as String),
+          kid: kid,
+          issuerDid: kid.split('#').first,
+        );
+
+        expect(
+          verifier.verify(
+            ascii.encode('${segments[0]}.${segments[1]}'),
+            Uint8List.fromList(decode(segments[2])),
+          ),
+          isTrue,
         );
       });
 
@@ -267,12 +295,15 @@ void main() {
         },
       );
 
-      test('it passes integrity check', () async {
-        var actualIntegrity = await JwtDm1Suite().verifyIntegrity(
-          verifiableCredential as JwtVcDataModelV1,
-        );
-        expect(actualIntegrity, true);
-      });
+      test(
+        'it fails integrity check when the issuer is not the signer',
+        () async {
+          var actualIntegrity = await JwtDm1Suite().verifyIntegrity(
+            verifiableCredential as JwtVcDataModelV1,
+          );
+          expect(actualIntegrity, false);
+        },
+      );
 
       group('and amending the initial data', () {
         test('it does not update the verifiable credential rawData', () {
