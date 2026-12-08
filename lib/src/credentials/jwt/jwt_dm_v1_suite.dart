@@ -129,7 +129,20 @@ final class JwtDm1Suite
 
     final toSign = ascii.encode('$encodedHeader.$encodedPayload');
 
-    final did = Uri.parse(decodedHeader['kid'] as String).removeFragment();
+    final kid = decodedHeader['kid'] as String;
+    final did = Uri.parse(kid).removeFragment();
+
+    final payload =
+        jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedPayload)))
+            as Map<String, dynamic>;
+    final issuerIds = {
+      _issuerId(payload['iss']),
+      _issuerId((payload['vc'] as Map<String, dynamic>)['issuer']),
+    }..remove(null);
+    final signingKeyDid = kid.split('#').first.split('?').first;
+    if (issuerIds.length != 1 || issuerIds.single != signingKeyDid) {
+      return false;
+    }
 
     //TODO(FTL-20735) add discovery
     final algorithm = SignatureScheme.fromAlg(
@@ -156,6 +169,12 @@ final class JwtDm1Suite
 
     return verifier.verify(toSign, base64UrlNoPadDecode(encodedSignature));
   }
+
+  static String? _issuerId(Object? issuer) => switch (issuer) {
+    final String id => id,
+    {'id': final String id} => id,
+    _ => null,
+  };
 
   @override
   String present(JwtVcDataModelV1 input) {

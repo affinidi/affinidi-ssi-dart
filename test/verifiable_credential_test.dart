@@ -151,12 +151,12 @@ void main() {
         verifiableCredential = UniversalParser.parse(data);
       });
 
-      test('it has correct signature', () async {
+      test('it rejects a signature whose key is not the issuer', () async {
         expect(
           await JwtDm1Suite().verifyIntegrity(
             verifiableCredential as JwtVcDataModelV1,
           ),
-          true,
+          false,
         );
       });
 
@@ -267,12 +267,15 @@ void main() {
         },
       );
 
-      test('it passes integrity check', () async {
-        var actualIntegrity = await JwtDm1Suite().verifyIntegrity(
-          verifiableCredential as JwtVcDataModelV1,
-        );
-        expect(actualIntegrity, true);
-      });
+      test(
+        'it fails integrity check when the issuer is not the signer',
+        () async {
+          var actualIntegrity = await JwtDm1Suite().verifyIntegrity(
+            verifiableCredential as JwtVcDataModelV1,
+          );
+          expect(actualIntegrity, false);
+        },
+      );
 
       group('and amending the initial data', () {
         test('it does not update the verifiable credential rawData', () {
