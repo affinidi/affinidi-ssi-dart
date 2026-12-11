@@ -2,6 +2,7 @@ import '../../did/did_resolver.dart';
 import '../../types.dart';
 import '../models/parsed_vc.dart';
 import '../proof/embedded_proof_suite.dart' show DocumentLoader;
+import '../sdjwt/sdjwt_key_binding_options.dart';
 import '../verification/vc_expiry_verifier.dart';
 import '../verification/vc_integrity_verifier.dart';
 import '../verification/vc_revocation_verifier.dart';
@@ -60,6 +61,9 @@ final class UniversalVerifier {
   ///   during verification. This is useful for implementing custom caching strategies
   ///   or for loading resources from non-standard locations.
   /// - [didResolver]: Custom DID resolver for resolving DID documents during verification.
+  /// - [sdJwtKeyBinding]: Checks for SD-JWT key binding JWTs. Pass the `aud`
+  ///   and `nonce` of your presentation request so captured holder-bound
+  ///   presentations cannot be replayed to you.
   ///
   /// Example:
   /// ```dart
@@ -83,12 +87,14 @@ final class UniversalVerifier {
     List<VcVerifier>? customVerifiers,
     DocumentLoader? customDocumentLoader,
     DidResolver? didResolver,
+    SdJwtKeyBindingOptions sdJwtKeyBinding = const SdJwtKeyBindingOptions(),
   }) {
     final defaultVerifiers = <VcVerifier>[
       VcExpiryVerifier(),
       VcIntegrityVerifier(
         customDocumentLoader: customDocumentLoader,
         didResolver: didResolver,
+        sdJwtKeyBinding: sdJwtKeyBinding,
       ),
       RevocationList2020Verifier(
         customDocumentLoader: customDocumentLoader,
@@ -117,6 +123,7 @@ final class UniversalVerifier {
   /// - [customVerifiers]: Additional verifiers to run after the defaults.
   /// - [customDocumentLoader]: Custom document loader for loading external resources.
   /// - [didResolver]: Custom DID resolver for resolving DID documents.
+  /// - [sdJwtKeyBinding]: Checks for SD-JWT key binding JWTs.
   ///
   /// Example:
   /// ```dart
@@ -134,6 +141,7 @@ final class UniversalVerifier {
     List<VcVerifier>? customVerifiers,
     DocumentLoader? customDocumentLoader,
     DidResolver? didResolver,
+    SdJwtKeyBindingOptions sdJwtKeyBinding = const SdJwtKeyBindingOptions(),
   }) {
     // This is a simple implementation that doesn't actually cache anything yet.
     // In a future version, this could maintain a cache of verifier instances.
@@ -141,6 +149,7 @@ final class UniversalVerifier {
       customVerifiers: customVerifiers,
       customDocumentLoader: customDocumentLoader,
       didResolver: didResolver,
+      sdJwtKeyBinding: sdJwtKeyBinding,
     );
   }
 
