@@ -1,14 +1,19 @@
 name: check
 on:
   pull_request:
+
+permissions: {}
+
 jobs:
   dart-pipeline:
     permissions:
       contents: read
       pull-requests: write
-    # Pinned to a commit SHA (not @main) to avoid running unreviewed changes
-    # from the external workflow with inherited secrets and PR write access.
-    uses: affinidi/pipeline-dart/.github/workflows/check.yaml@cfc8a62e63efd4678f84421311b389cf9023e501
+    # Pinned to an immutable commit (not @main): this job inherits
+    # repository secrets. The pinned workflow and its nested scanner read
+    # secrets without declaring them, so they cannot be passed one by one
+    # from here.
+    uses: affinidi/pipeline-dart/.github/workflows/check.yaml@09fa35547ead0582193a159eef0ef6d7cab6764c # main 2026-11-25
     with:
       flutter-version: "3.41.2"
     secrets: inherit
@@ -17,8 +22,8 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: "3.11.0"
       - run: dart pub get
@@ -30,8 +35,8 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
         with:
           sdk: "3.10.0"
       - run: dart pub get

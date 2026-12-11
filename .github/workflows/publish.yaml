@@ -4,10 +4,18 @@ on:
     tags:
       - "**v[0-9]+.[0-9]+.[0-9]+*"
   workflow_dispatch:
+
+permissions: {}
+
 jobs:
   dart-pipeline:
-    uses: affinidi/pipeline-dart/.github/workflows/publish.yaml@main
-    secrets: inherit
+    permissions:
+      contents: write
+      id-token: write
+    # Pinned to an immutable commit. No secrets are passed: the pinned
+    # workflow reads none and publishes to pub.dev through OIDC (id-token).
+    # The permissions above are what its publish job itself requests.
+    uses: affinidi/pipeline-dart/.github/workflows/publish.yaml@09fa35547ead0582193a159eef0ef6d7cab6764c # main 2026-11-25
     with:
       publish: true
       flutter-version: "3.41.2"
