@@ -1116,6 +1116,29 @@ class DidWebVhLog {
     }
   }
 
+  /// Checks that the log belongs to the DID being resolved.
+  ///
+  /// The SCID check above only proves that the log is self-consistent: any
+  /// party can create a valid log with its own SCID. Without this check, the
+  /// host of a DID (or anyone controlling its HTTPS content) could serve a
+  /// different, self-consistent log and take the DID over.
+  ///
+  /// Throws [SsiException] if [resolvingDidUrl] is given and its SCID is not
+  /// the SCID of the log.
+  void _scidMustMatchResolvingDid(
+    String logScid,
+    DidWebVhUrl? resolvingDidUrl,
+  ) {
+    if (resolvingDidUrl == null) return;
+    if (resolvingDidUrl.scid != logScid) {
+      throw SsiException(
+        message:
+            'SCID mismatch: the log has SCID $logScid but the DID being resolved has SCID ${resolvingDidUrl.scid}',
+        code: SsiExceptionType.invalidDidWebVh.code,
+      );
+    }
+  }
+
   /// Encodes a SHA-256 hash in multihash format.
   ///
   /// Takes a message string, hashes it using SHA-256, and encodes the result
@@ -1672,6 +1695,10 @@ class DidWebVhLog {
         _parameterUpdateKeysMustExistInFirstVersion(activeParameters);
         if (!skipScidVerification) {
           _scidMustMatchWithHashOfFirstEntry(entry);
+          _scidMustMatchResolvingDid(
+            activeParameters.scid!,
+            options?.resolvingDidUrl,
+          );
         }
       }
 
@@ -1754,7 +1781,7 @@ class DidWebVhLog {
       }
       // Validate that DID Document can only be ported when portable flag is true
       if (!isFirstEntry) {
-        if (skipDidDocPortabilityVerification) {
+        if (!skipDidDocPortabilityVerification) {
           _didDocCanBePortedOnlyWhenPortableIsTrue(
             prevEntry!.state,
             resolvedDidDoc,
