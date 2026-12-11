@@ -1,9 +1,24 @@
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
 
 import 'package:ssi/ssi.dart';
 import 'package:test/test.dart';
 
 import '../../fixtures/verifiable_credentials_data_fixtures.dart';
+
+Map<String, dynamic> _statusListOfZeroBytes(int length) {
+  final compressed = const GZipEncoder().encodeBytes(Uint8List(length));
+  final list = Map<String, dynamic>.from(
+    VerifiableCredentialDataFixtures.revocationListCredential,
+  );
+  list['credentialSubject'] = {
+    ...list['credentialSubject'] as Map<String, dynamic>,
+    'encodedList': base64Url.encode(compressed),
+  };
+  return list;
+}
 
 void main() {
   group('RevocationList2020 Verifier', () {
@@ -299,5 +314,42 @@ void main() {
         expect(vc.credentialStatus.length, 5);
       },
     );
+
+    test(
+      'Should reject a status list that inflates past the size cap',
+      () async {
+        // 32 MiB of zeros compresses to about 32 KiB.
+        final verifier = RevocationList2020Verifier(
+          fetchStatusListCredential: (_) async => _statusListOfZeroBytes(
+            RevocationList2020Verifier.maxDecompressedListBytes * 2,
+          ),
+        );
+        final parsed = UniversalParser.parse(
+          VerifiableCredentialDataFixtures.credentialWithNonRevokedStatusString,
+        );
+
+        final result = await verifier.verify(parsed);
+
+        expect(result.isValid, isFalse);
+        expect(
+          result.errors.single,
+          startsWith(SsiExceptionType.invalidEncoding.code),
+        );
+      },
+    );
+
+    test('Should accept a large status list within the size cap', () async {
+      final verifier = RevocationList2020Verifier(
+        fetchStatusListCredential: (_) async =>
+            _statusListOfZeroBytes(1024 * 1024),
+      );
+      final parsed = UniversalParser.parse(
+        VerifiableCredentialDataFixtures.credentialWithNonRevokedStatusString,
+      );
+
+      final result = await verifier.verify(parsed);
+
+      expect(result.isValid, isTrue);
+    });
   });
 }
