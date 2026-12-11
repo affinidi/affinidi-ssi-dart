@@ -3,10 +3,14 @@ import 'package:http/testing.dart';
 import 'package:ssi/ssi.dart';
 import 'package:test/test.dart';
 
+/// The DID a log belongs to, built from the SCID of its first entry.
+/// Verification binds the log to the DID being resolved, so tests resolve the
+/// log's own DID.
+DidWebVhUrl _didUrlOf(DidWebVhLog log) => DidWebVhUrl.fromUrlString(
+  'did:webvh:${log.entries.first.parameters.scid ?? 'QmScid123'}:example.com',
+);
+
 void main() {
-  final dummyDidWebVhUrl = DidWebVhUrl.fromUrlString(
-    'did:webvh:QmScid123:example.com',
-  );
   group('DidWebVhUrl parsing and properties', () {
     test('should parse valid did:webvh URL with SCID and domain', () {
       final didWebVh1 = DidWebVhUrl.fromUrlString(
@@ -813,9 +817,7 @@ void main() {
 
         expect(
           () async => await log.verify(
-            options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
-            ),
+            options: DidWebVhResolutionOptions(resolvingDidUrl: _didUrlOf(log)),
           ),
           throwsA(
             isA<SsiException>().having(
@@ -841,7 +843,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
               skipProofVerification: true,
             ),
@@ -869,9 +871,7 @@ void main() {
 
         expect(
           () async => await log.verify(
-            options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
-            ),
+            options: DidWebVhResolutionOptions(resolvingDidUrl: _didUrlOf(log)),
           ),
           throwsA(
             isA<SsiException>().having(
@@ -897,7 +897,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
               skipProofVerification: true,
             ),
@@ -926,7 +926,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
               skipProofVerification: true,
             ),
@@ -955,7 +955,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
               skipProofVerification: true,
             ),
@@ -987,7 +987,7 @@ void main() {
             options: DidWebVhResolutionOptions(
               skipHashEntryVerification: true,
               skipProofVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1015,7 +1015,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipProofVerification: true,
               skipResolvedDidDocScidVerification: true,
             ),
@@ -1045,7 +1045,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1072,7 +1072,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1099,7 +1099,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1126,7 +1126,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1154,7 +1154,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipProofVerification: true,
               skipResolvedDidDocScidVerification: true,
             ),
@@ -1185,7 +1185,7 @@ void main() {
         expect(
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipProofVerification: true,
               skipResolvedDidDocScidVerification: true,
             ),
@@ -1225,7 +1225,7 @@ void main() {
       expect(
         () async => await log.verify(
           options: DidWebVhResolutionOptions(
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipProofVerification: true,
             skipResolvedDidDocScidVerification: true,
             skipWitnessVerification: true,
@@ -1328,7 +1328,7 @@ void main() {
               skipHashEntryVerification: true,
               skipAllProofRelatedVerification: true,
               skipScidVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1361,7 +1361,7 @@ void main() {
               skipHashEntryVerification: true,
               skipAllProofRelatedVerification: true,
               skipScidVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1394,7 +1394,7 @@ void main() {
               skipHashEntryVerification: true,
               skipAllProofRelatedVerification: true,
               skipScidVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1427,7 +1427,7 @@ void main() {
               skipHashEntryVerification: true,
               skipAllProofRelatedVerification: true,
               skipScidVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1460,7 +1460,7 @@ void main() {
               skipHashEntryVerification: true,
               skipAllProofRelatedVerification: true,
               skipScidVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1486,7 +1486,7 @@ void main() {
               skipHashEntryVerification: true,
               skipAllProofRelatedVerification: true,
               skipScidVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1522,7 +1522,7 @@ void main() {
               skipHashEntryVerification: true,
               skipAllProofRelatedVerification: true,
               skipScidVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1571,7 +1571,7 @@ void main() {
       expect(
         () async => await log.verify(
           options: DidWebVhResolutionOptions(
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipProofVerification: true,
             skipResolvedDidDocScidVerification: true,
             skipWitnessVerification: true,
@@ -1599,7 +1599,7 @@ void main() {
             versionId: '2-Qmch9MxPayzKtkoUsQSi8ihgDGbFDvGZF2RYuGyfEq6fcE',
             skipHashEntryVerification: true,
             skipProofVerification: true,
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
           ),
         );
@@ -1620,7 +1620,7 @@ void main() {
         () async => await log.verify(
           options: DidWebVhResolutionOptions(
             versionId: '99-QmNonExistentVersionId',
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
           ),
         ),
@@ -1649,7 +1649,7 @@ void main() {
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
               versionId: '2-QmInvalidHashForVersion2',
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipProofVerification: true,
               skipResolvedDidDocScidVerification: true,
             ),
@@ -1682,7 +1682,7 @@ void main() {
             versionTime: DateTime.parse('2026-02-02T13:39:30Z'),
             skipHashEntryVerification: true,
             skipProofVerification: true,
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
           ),
         );
@@ -1706,7 +1706,7 @@ void main() {
               versionTime: DateTime.parse('2026-02-02T13:39:28Z'),
               skipHashEntryVerification: true,
               skipProofVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1738,7 +1738,7 @@ void main() {
             versionNumber: 2,
             skipHashEntryVerification: true,
             skipProofVerification: true,
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
           ),
         );
@@ -1760,7 +1760,7 @@ void main() {
           () async => await log.verify(
             options: DidWebVhResolutionOptions(
               versionNumber: 99,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1865,7 +1865,7 @@ void main() {
               skipHashEntryVerification: true,
               skipScidVerification: true,
               skipProofVerification: true,
-              resolvingDidUrl: dummyDidWebVhUrl,
+              resolvingDidUrl: _didUrlOf(log),
               skipResolvedDidDocScidVerification: true,
             ),
           ),
@@ -1893,7 +1893,7 @@ void main() {
           options: DidWebVhResolutionOptions(
             skipHashEntryVerification: true,
             skipScidVerification: true,
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
           ),
         ),
@@ -1918,7 +1918,7 @@ void main() {
 
         final (didDoc, _, _) = await log.verify(
           options: DidWebVhResolutionOptions(
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipProofVerification: true,
             skipResolvedDidDocScidVerification: true,
           ),
@@ -1953,7 +1953,7 @@ void main() {
 
         final (didDoc, _, _) = await log.verify(
           options: DidWebVhResolutionOptions(
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
             skipProofVerification: true,
           ),
@@ -1986,7 +1986,7 @@ void main() {
             skipHashEntryVerification: true,
             skipScidVerification: true,
             skipProofVerification: true,
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
           ),
         );
@@ -2008,6 +2008,61 @@ void main() {
         expect(filesEndpoint.url, equals('https://custom.example'));
       },
     );
+    test(
+      'should reject a self-consistent log whose SCID is not the SCID of the DID being resolved',
+      () {
+        // The log is valid on its own (its SCID matches its first entry),
+        // but it belongs to another DID. Serving it for a different DID
+        // must not take that DID over.
+        final log = DidWebVhLog.fromJsonLines('''
+{"versionId": "1-QmQWAdDpS6vJJcVNciAd2tSZh6gR4cGYTmbxWtupq19Mi4", "versionTime": "2026-02-02T13:39:29Z", "parameters": {"updateKeys": ["z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV"], "method": "did:webvh:1.0", "scid": "QmePoeHMWNAGxwjuJ1VjBV2aqtY997KA2T8CREReLocWu7"}, "state": {"@context": ["https://www.w3.org/ns/did/v1"], "id": "did:webvh:QmePoeHMWNAGxwjuJ1VjBV2aqtY997KA2T8CREReLocWu7:domain.example"}, "proof": [{"type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022", "verificationMethod": "did:key:z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV#z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV", "created": "2026-02-02T13:39:29Z", "proofPurpose": "assertionMethod", "proofValue": "z3fjSjWbV8eaFMvBFmtyaJUBgenNrqXCXF8S1nAtCXcUpT37ZGrhDTSNfEAJbNsLSJ561vxvxA9LNVhgMjZmotkH6"}]}
+''');
+
+        expect(
+          () async => await log.verify(
+            options: DidWebVhResolutionOptions(
+              resolvingDidUrl: DidWebVhUrl.fromUrlString(
+                'did:webvh:QmVictimScid111111111111111111111111111111111:domain.example',
+              ),
+              skipProofVerification: true,
+              skipResolvedDidDocScidVerification: true,
+            ),
+          ),
+          throwsA(
+            isA<SsiException>().having(
+              (e) => e.message,
+              'message',
+              contains('SCID mismatch: the log has SCID'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test('should reject a DID Document ID change when portable is not set', () {
+      final log = DidWebVhLog.fromJsonLines('''
+{"versionId": "1-QmQWAdDpS6vJJcVNciAd2tSZh6gR4cGYTmbxWtupq19Mi4", "versionTime": "2026-02-02T13:39:29Z", "parameters": {"updateKeys": ["z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV"], "method": "did:webvh:1.0", "scid": "QmePoeHMWNAGxwjuJ1VjBV2aqtY997KA2T8CREReLocWu7"}, "state": {"@context": ["https://www.w3.org/ns/did/v1"], "id": "did:webvh:QmePoeHMWNAGxwjuJ1VjBV2aqtY997KA2T8CREReLocWu7:domain.example"}, "proof": [{"type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022", "verificationMethod": "did:key:z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV#z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV", "created": "2026-02-02T13:39:29Z", "proofPurpose": "assertionMethod", "proofValue": "z3fjSjWbV8eaFMvBFmtyaJUBgenNrqXCXF8S1nAtCXcUpT37ZGrhDTSNfEAJbNsLSJ561vxvxA9LNVhgMjZmotkH6"}]}
+{"versionId": "2-Qmch9MxPayzKtkoUsQSi8ihgDGbFDvGZF2RYuGyfEq6fcE", "versionTime": "2026-02-02T13:39:30Z", "parameters": {}, "state": {"@context": ["https://www.w3.org/ns/did/v1"], "id": "did:webvh:QmePoeHMWNAGxwjuJ1VjBV2aqtY997KA2T8CREReLocWu7:moved.example"}, "proof": [{"type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022", "verificationMethod": "did:key:z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV#z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV", "created": "2026-02-02T13:39:30Z", "proofPurpose": "assertionMethod", "proofValue": "z5ExampleProofValue2"}]}
+''');
+
+      expect(
+        () async => await log.verify(
+          options: DidWebVhResolutionOptions(
+            resolvingDidUrl: _didUrlOf(log),
+            skipHashEntryVerification: true,
+            skipProofVerification: true,
+            skipResolvedDidDocScidVerification: true,
+          ),
+        ),
+        throwsA(
+          isA<SsiException>().having(
+            (e) => e.message,
+            'message',
+            contains('active portable parameter is not set to true'),
+          ),
+        ),
+      );
+    });
   });
 
   group('temp tests', () {
@@ -2032,7 +2087,7 @@ void main() {
       expect(
         () async => await log.verify(
           options: DidWebVhResolutionOptions(
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
             skipWitnessVerification: true,
           ),
@@ -2061,7 +2116,7 @@ void main() {
       expect(
         () async => await log.verify(
           options: DidWebVhResolutionOptions(
-            resolvingDidUrl: dummyDidWebVhUrl,
+            resolvingDidUrl: _didUrlOf(log),
             skipResolvedDidDocScidVerification: true,
           ),
         ),

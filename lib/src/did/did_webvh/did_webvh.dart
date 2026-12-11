@@ -9,6 +9,11 @@ import '../did.dart';
 /// specific to the WebVH DID resolution process.
 class DidWebVhResolutionOptions extends DidResolutionOptions {
   /// The DID URL being resolved. Used for validation and metadata.
+  ///
+  /// The log is bound to this DID: its SCID must be the SCID of this URL.
+  /// Resolving through `DidWebVh` always sets it. A caller that verifies a
+  /// `DidWebVhLog` directly without it, or sets [skipScidVerification], gets
+  /// no binding, so a self-consistent log for another DID is accepted.
   DidWebVhUrl? resolvingDidUrl;
 
   /// Specific version ID to resolve (format: "versionNumber-entryHash").
@@ -35,7 +40,8 @@ class DidWebVhResolutionOptions extends DidResolutionOptions {
   /// If true, skips witness proof verification for entries requiring witnesses.
   bool? skipWitnessVerification;
 
-  /// If true, skips verification that the SCID matches the hash of the first entry.
+  /// If true, skips verification that the SCID matches the hash of the first
+  /// entry and that the log belongs to [resolvingDidUrl].
   bool? skipScidVerification;
 
   /// If true, skips adding default services (#whois, #files) to the resolved DID Document.
