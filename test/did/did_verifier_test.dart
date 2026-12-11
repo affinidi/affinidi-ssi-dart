@@ -202,4 +202,189 @@ void main() {
       expect(verifierQualified.isAllowedAlgorithm('Ed25519'), isTrue);
     });
   });
+
+  group('DidVerifier verification method ids', () {
+    const did = 'did:web:issuer.example.com';
+    const otherDid = 'did:web:other.example.com';
+
+    final keyA = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 5));
+    final keyB = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 6));
+
+    EmbeddedVerificationMethod method(String id, Ed25519KeyPair keyPair) =>
+        VerificationMethodMultibase(
+          id: id,
+          type: 'Multikey',
+          controller: did,
+          publicKeyMultibase: toMultiBase(
+            toMultikey(keyPair.publicKey.bytes, KeyType.ed25519),
+          ),
+        );
+
+    test('resolves a relative id against the document id', () async {
+      final relative = method('#key-1', keyA);
+      final document = DidDocument.create(
+        id: did,
+        verificationMethod: [relative],
+        assertionMethod: [relative],
+      );
+
+      final verifier = await DidVerifier.create(
+        algorithm: SignatureScheme.ed25519,
+        issuerDid: did,
+        kid: '$did#key-1',
+        didResolver: MockDidResolver(document),
+        relationship: VerificationRelationship.assertionMethod,
+      );
+      expect(verifier, isNotNull);
+    });
+
+    test('does not match a key of another DID by its fragment', () async {
+      final document = DidDocument.create(
+        id: did,
+        verificationMethod: [method('$did#key-1', keyA)],
+      );
+
+      await expectLater(
+        DidVerifier.create(
+          algorithm: SignatureScheme.ed25519,
+          issuerDid: did,
+          kid: '$otherDid#key-1',
+          didResolver: MockDidResolver(document),
+        ),
+        throwsA(
+          isA<SsiException>().having(
+            (e) => e.code,
+            'code',
+            SsiExceptionType.invalidDidDocument.code,
+          ),
+        ),
+      );
+    });
+
+    test('does not take a relationship entry of another DID with the same '
+        'fragment', () async {
+      final document = DidDocument.create(
+        id: did,
+        verificationMethod: [method('$did#key-1', keyA)],
+        assertionMethod: [method('$otherDid#key-1', keyB)],
+      );
+
+      await expectLater(
+        DidVerifier.create(
+          algorithm: SignatureScheme.ed25519,
+          issuerDid: did,
+          kid: '$did#key-1',
+          didResolver: MockDidResolver(document),
+          relationship: VerificationRelationship.assertionMethod,
+        ),
+        throwsA(
+          isA<SsiException>().having(
+            (e) => e.message,
+            'message',
+            contains('not authorized for assertionMethod'),
+          ),
+        ),
+      );
+    });
+
+    for (final (issuerDid, kid) in [
+      ('$did?versionId=1', '$did?versionId=1#key-1'),
+      (did, '$did?versionTime=2020-01-01T00:00:00Z#key-1'),
+    ]) {
+      test('refuses a DID URL with a query: $kid', () async {
+        final key = method('$did#key-1', keyA);
+        final resolver = MockDidResolver(
+          DidDocument.create(
+            id: did,
+            verificationMethod: [key],
+            assertionMethod: [key],
+          ),
+        );
+
+        await expectLater(
+          DidVerifier.create(
+            algorithm: SignatureScheme.ed25519,
+            issuerDid: issuerDid,
+            kid: kid,
+            didResolver: resolver,
+            relationship: VerificationRelationship.assertionMethod,
+          ),
+          throwsA(
+            isA<SsiException>()
+                .having(
+                  (e) => e.code,
+                  'code',
+                  SsiExceptionType.invalidDidDocument.code,
+                )
+                .having((e) => e.message, 'message', contains('has a query')),
+          ),
+        );
+        expect(resolver.resolveCalled, isFalse);
+      });
+    }
+
+    test(
+      'without a kid, picks the first key of the requested relationship',
+      () async {
+        final authKey = method('$did#auth-1', keyA);
+        final document = DidDocument.create(
+          id: did,
+          verificationMethod: [authKey],
+          authentication: [authKey],
+        );
+
+        final verifier = await DidVerifier.create(
+          algorithm: SignatureScheme.ed25519,
+          issuerDid: did,
+          didResolver: MockDidResolver(document),
+          relationship: VerificationRelationship.authentication,
+        );
+        expect(verifier, isNotNull);
+
+        await expectLater(
+          DidVerifier.create(
+            algorithm: SignatureScheme.ed25519,
+            issuerDid: did,
+            didResolver: MockDidResolver(document),
+          ),
+          throwsA(
+            isA<SsiException>().having(
+              (e) => e.message,
+              'message',
+              contains('no assertionMethod method found'),
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'accepts an ML-DSA key listed under the relationship by another id',
+      () {
+        final (mldsaKey, _) = MlDsa44KeyPair.generate();
+        VerificationMethodMultibase mldsaMethod(String id) =>
+            VerificationMethodMultibase(
+              id: id,
+              type: 'Multikey',
+              controller: did,
+              publicKeyMultibase: toMultiBase(
+                toMultikey(mldsaKey.publicKey.bytes, KeyType.mldsa44),
+              ),
+            );
+        final document = DidDocument.create(
+          id: did,
+          verificationMethod: [mldsaMethod('$did#key-1')],
+          assertionMethod: [mldsaMethod('$did#key-2')],
+        );
+
+        final found = DidVerifier.findVerificationMethod(
+          document,
+          issuerDid: did,
+          kid: '$did#key-1',
+          relationship: VerificationRelationship.assertionMethod,
+        );
+        expect(found.id, '$did#key-1');
+      },
+    );
+  });
 }

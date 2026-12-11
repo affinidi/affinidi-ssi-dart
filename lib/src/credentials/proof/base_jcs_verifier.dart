@@ -9,6 +9,7 @@ import '../../types.dart';
 import 'base_data_integrity_verifier.dart';
 import 'embedded_proof_suite.dart';
 import 'jcs_utils.dart';
+import 'proof_validation_utils.dart';
 
 /// Base class for Data Integrity proof verifiers using JCS canonicalization.
 ///
@@ -28,12 +29,15 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   BaseJcsVerifier({
     required String verifierDid,
     DateTime Function()? getNow,
     super.domain,
     super.challenge,
     super.didResolver,
+    super.verifiesPresentation,
     DocumentLoader? customDocumentLoader,
   }) : super(
          issuerDid: verifierDid,
@@ -74,6 +78,9 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
     Uri verificationMethod,
     Uint8List hash,
   ) async {
+    final relationship = ProofValidationUtils.signingRelationship;
+    final didResolver =
+        ProofValidationUtils.signingDidResolver ?? this.didResolver;
     // Decode JCS signature
     final signature = JcsUtils.decodeJcsSignature(
       proofValue,
@@ -89,6 +96,7 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
       kid: verificationMethod.toString(),
       issuerDid: issuerDid,
       didResolver: didResolver,
+      relationship: relationship,
     );
     return verifier.verify(hash, signature);
   }

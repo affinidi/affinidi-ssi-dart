@@ -95,8 +95,12 @@ proofGenerator: proofGenerator
 
 ```dart
 
-final proofVerifier =
-Secp256k1Signature2019Verifier(issuerDid: signer.did);
+// verifiesPresentation: false checks the proof as a credential's, so the
+// signer's own `type` cannot choose the rule.
+final proofVerifier = Secp256k1Signature2019Verifier(
+  issuerDid: signer.did,
+  verifiesPresentation: false,
+);
 
 final verificationResult =
     await

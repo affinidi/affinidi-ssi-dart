@@ -15,7 +15,11 @@ final class LdVpDm1Suite extends LdBaseSuite<VpDataModelV1, LdVpDataModelV1>
         VerifiablePresentationSuite<String, VpDataModelV1, LdVpDataModelV1> {
   /// Creates a new [LdVpDm1Suite] with the v1.1 context URL.
   LdVpDm1Suite({super.customDocumentLoader})
-    : super(contextUrl: dmV1ContextUrl, issuerKey: VpDataModelV1Key.holder.key);
+    : super(
+        contextUrl: dmV1ContextUrl,
+        issuerKey: VpDataModelV1Key.holder.key,
+        isPresentationSuite: true,
+      );
 
   /// Parses a [String] input and payload [Map] into a [LdVpDataModelV1] instance.
   @override

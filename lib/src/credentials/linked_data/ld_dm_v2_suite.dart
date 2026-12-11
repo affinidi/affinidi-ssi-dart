@@ -15,7 +15,7 @@ final class LdVcDm2Suite extends LdBaseSuite<VcDataModelV2, LdVcDataModelV2>
   /// Optionally accepts a [customDocumentLoader] to use when loading external resources
   /// during verification.
   LdVcDm2Suite({super.customDocumentLoader})
-    : super(contextUrl: dmV2ContextUrl);
+    : super(contextUrl: dmV2ContextUrl, isPresentationSuite: false);
 
   @override
   LdVcDataModelV2 fromParsed(String input, Map<String, dynamic> payload) =>

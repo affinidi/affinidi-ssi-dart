@@ -15,7 +15,7 @@ final class LdVcDm1Suite extends LdBaseSuite<VcDataModelV1, LdVcDataModelV1>
   /// Optionally accepts a [customDocumentLoader] to use when loading external resources
   /// during verification.
   LdVcDm1Suite({super.customDocumentLoader})
-    : super(contextUrl: dmV1ContextUrl);
+    : super(contextUrl: dmV1ContextUrl, isPresentationSuite: false);
 
   @override
   LdVcDataModelV1 fromParsed(String input, Map<String, dynamic> payload) =>

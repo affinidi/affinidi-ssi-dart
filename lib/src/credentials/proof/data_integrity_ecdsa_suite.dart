@@ -17,6 +17,7 @@ import 'data_integrity_context_util.dart';
 import 'embedded_proof.dart';
 import 'embedded_proof_suite.dart';
 import 'jcs_utils.dart';
+import 'proof_validation_utils.dart';
 
 const _dataIntegrityType = 'DataIntegrityProof';
 const _ecdsaCryptosuite = 'ecdsa-rdfc-2019';
@@ -139,6 +140,8 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   DataIntegrityEcdsaVerifier({
     required super.issuerDid,
     super.getNow,
@@ -146,6 +149,7 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    super.verifiesPresentation,
   });
 
   @override
@@ -177,12 +181,17 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
     Uri verificationMethod,
     Uint8List hash,
   ) async {
+    final relationship = ProofValidationUtils.signingRelationship;
+    final didResolver =
+        ProofValidationUtils.signingDidResolver ?? this.didResolver;
     return verifyDataIntegritySignature(
       proofValue,
       issuerDid,
       verificationMethod,
       hash,
       _ecdsaCryptosuite,
+      didResolver: didResolver,
+      relationship: relationship,
     );
   }
 }
@@ -199,6 +208,8 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   DataIntegrityEcdsaRdfcVerifier({
     required super.issuerDid,
     super.getNow,
@@ -206,6 +217,7 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    super.verifiesPresentation,
   });
 
   @override
@@ -237,6 +249,9 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
     Uri verificationMethod,
     Uint8List hash,
   ) async {
+    final relationship = ProofValidationUtils.signingRelationship;
+    final didResolver =
+        ProofValidationUtils.signingDidResolver ?? this.didResolver;
     // For ecdsa-rdfc-2019, we need to dynamically determine the signature scheme
     // by examining the verification method since it supports both P-256 and P-384
     final signatureScheme = await _getSignatureSchemeFromDid(
@@ -250,6 +265,7 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
       kid: verificationMethod.toString(),
       issuerDid: issuerDid,
       didResolver: didResolver,
+      relationship: relationship,
     );
     return verifier.verify(hash, signature);
   }
@@ -262,24 +278,14 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
     final resolver = didResolver ?? UniversalDIDResolver.defaultResolver;
     final didDocument = await resolver.resolveDid(issuerDid);
 
-    // Find the verification method in the DID document
-    final vm = didDocument.verificationMethod
-        .where(
-          (vm) =>
-              vm.id == verificationMethod.toString() ||
-              vm.id.endsWith(
-                '#${verificationMethod.toString().split('#').last}',
-              ),
-        )
-        .firstOrNull;
-
-    if (vm == null) {
-      throw SsiException(
-        message:
-            'Verification method $verificationMethod not found in DID document',
-        code: SsiExceptionType.invalidDidDocument.code,
-      );
-    }
+    // Only the key type is read here. The signature check that follows
+    // looks the key up again and requires the proof purpose relationship.
+    final vm = DidVerifier.findVerificationMethod(
+      didDocument,
+      issuerDid: issuerDid,
+      kid: verificationMethod.toString(),
+      relationship: null,
+    );
 
     // Get the JWK and determine the signature scheme
     final jwk = vm.asJwk();
@@ -340,6 +346,8 @@ class DataIntegrityEcdsaJcsVerifier extends BaseJcsVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   DataIntegrityEcdsaJcsVerifier({
     required super.verifierDid,
     super.getNow,
@@ -347,6 +355,7 @@ class DataIntegrityEcdsaJcsVerifier extends BaseJcsVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    super.verifiesPresentation,
   });
 
   @override
@@ -409,24 +418,14 @@ class DataIntegrityEcdsaJcsVerifier extends BaseJcsVerifier {
     final resolver = didResolver ?? UniversalDIDResolver.defaultResolver;
     final didDocument = await resolver.resolveDid(issuerDid);
 
-    // Find the verification method in the DID document
-    final vm = didDocument.verificationMethod
-        .where(
-          (vm) =>
-              vm.id == verificationMethod.toString() ||
-              vm.id.endsWith(
-                '#${verificationMethod.toString().split('#').last}',
-              ),
-        )
-        .firstOrNull;
-
-    if (vm == null) {
-      throw SsiException(
-        message:
-            'Verification method $verificationMethod not found in DID document',
-        code: SsiExceptionType.invalidDidDocument.code,
-      );
-    }
+    // Only the key type is read here. The signature check that follows
+    // looks the key up again and requires the proof purpose relationship.
+    final vm = DidVerifier.findVerificationMethod(
+      didDocument,
+      issuerDid: issuerDid,
+      kid: verificationMethod.toString(),
+      relationship: null,
+    );
 
     // Get the JWK and determine the signature scheme
     final jwk = vm.asJwk();

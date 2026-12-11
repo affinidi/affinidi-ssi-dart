@@ -9,6 +9,7 @@ import '../../util/base64_util.dart';
 import 'base_secp256k1_verifier.dart';
 import 'embedded_proof.dart';
 import 'embedded_proof_suite.dart';
+import 'proof_validation_utils.dart';
 import 'remote_context_loader.dart';
 
 const _signatureType = 'EcdsaSecp256k1Signature2019';
@@ -647,6 +648,8 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   Secp256k1Signature2019Verifier({
     required super.issuerDid,
     super.getNow,
@@ -654,6 +657,7 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    super.verifiesPresentation,
   });
 
   @override
@@ -682,12 +686,16 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
     Uri verificationMethod,
     Uint8List hash,
   ) async {
+    final relationship = ProofValidationUtils.signingRelationship;
+    final didResolver =
+        ProofValidationUtils.signingDidResolver ?? this.didResolver;
     return verifyJws(
       proofValue,
       issuerDid,
       verificationMethod,
       hash,
       didResolver: didResolver,
+      relationship: relationship,
     );
   }
 }

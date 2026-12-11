@@ -1,3 +1,12 @@
+import 'dart:async';
+
+import '../../did/did_document/did_document.dart';
+import '../../did/did_manager/verification_relationship.dart';
+import '../../did/did_resolver.dart';
+import '../../did/did_verifier.dart';
+import '../../did/universal_did_resolver.dart';
+import '../../exceptions/ssi_exception.dart';
+import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../proof/proof_purpose.dart';
 
@@ -71,30 +80,173 @@ class ProofValidationUtils {
     return validateProofTypeMatch(proofType, expectedProofType);
   }
 
-  /// Validates that the proof purpose matches the expected purpose based on document type.
+  /// Decides which verification relationship the key behind [proof] must
+  /// hold, from the proof purpose it claims.
   ///
-  /// Parameters:
-  /// - [proofPurpose]: The proof purpose value to validate (should be a String)
-  /// - [docType]: The type of the document containing the proof (can be String or List)
+  /// A credential accepts `assertionMethod`. A presentation accepts
+  /// `authentication` or `assertionMethod`, because the proof generator signs
+  /// with `assertionMethod` by default. The key must then be listed under the
+  /// relationship matching the claimed purpose.
   ///
-  /// Returns:
-  /// - [VerificationResult.ok()] if the proof purpose matches the expected purpose
-  /// - [VerificationResult.invalid()] with error message if the proof purpose does not match
-  static VerificationResult validateProofPurpose(
-    String proofPurpose,
-    dynamic docType,
-  ) {
-    final expectedProofPurpose =
-        (docType is List && docType.contains('VerifiablePresentation') ||
-            docType is String && docType == 'VerifiablePresentation')
-        ? ProofPurpose.authentication.value
-        : ProofPurpose.assertionMethod.value;
-
-    if (proofPurpose != expectedProofPurpose) {
-      return VerificationResult.invalid(
-        errors: ['invalid proof purpose, expected $expectedProofPurpose'],
+  /// Whether [document] is checked as a presentation comes from
+  /// [verifiesPresentation], set by the credential and presentation suites.
+  /// The document's own `type` is written by the signer, so it only has to
+  /// agree: a type naming both a credential and a presentation is refused,
+  /// and so is a type naming the other kind. When [verifiesPresentation] is
+  /// `null` (direct callers that do not say which kind they verify), the
+  /// `type` decides.
+  ///
+  /// Returns the relationship, or `null` with an invalid [VerificationResult]
+  /// saying why the proof is refused.
+  static ({VerificationRelationship? relationship, VerificationResult result})
+  relationshipForProofPurpose(
+    Map<String, dynamic> document,
+    Map<String, dynamic> proof, {
+    bool? verifiesPresentation,
+  }) {
+    final isPresentation = _documentIsPresentation(
+      document,
+      verifiesPresentation,
+    );
+    if (isPresentation == null) {
+      return (
+        relationship: null,
+        result: VerificationResult.invalid(
+          errors: [
+            'document type does not match the kind of document being verified',
+          ],
+        ),
       );
+    }
+
+    final acceptedPurposes = isPresentation
+        ? const [ProofPurpose.authentication, ProofPurpose.assertionMethod]
+        : const [ProofPurpose.assertionMethod];
+    final claimedPurpose = proof['proofPurpose'];
+    for (final accepted in acceptedPurposes) {
+      if (claimedPurpose == accepted.value) {
+        return (
+          relationship: accepted == ProofPurpose.authentication
+              ? VerificationRelationship.authentication
+              : VerificationRelationship.assertionMethod,
+          result: VerificationResult.ok(),
+        );
+      }
+    }
+    return (
+      relationship: null,
+      result: VerificationResult.invalid(
+        errors: [
+          'invalid proof purpose, expected '
+              '${acceptedPurposes.map((purpose) => purpose.value).join(' or ')}',
+        ],
+      ),
+    );
+  }
+
+  static final Object _signingRelationshipKey = Object();
+
+  /// The verification relationship the signing key must hold, while
+  /// [signatureResult] runs a proof verifier's `verifySignature`; `null`
+  /// (any verification method) outside it.
+  ///
+  /// It travels in a zone value rather than as a `verifySignature`
+  /// parameter so that the signature of `verifySignature` stays as it was
+  /// and subclasses that override it keep compiling.
+  static VerificationRelationship? get signingRelationship =>
+      Zone.current[_signingRelationshipKey] as VerificationRelationship?;
+
+  static final Object _signingDidResolverKey = Object();
+
+  /// The DID resolver a proof verifier's `verifySignature` uses while
+  /// [signatureResult] runs it: it returns the DID document [signatureResult]
+  /// already resolved for its own key check, so the DID is resolved once.
+  /// `null` outside [signatureResult].
+  static DidResolver? get signingDidResolver =>
+      Zone.current[_signingDidResolverKey] as DidResolver?;
+
+  /// Runs [verifySignature] with [signingRelationship] set to
+  /// [relationship], and turns its outcome into a [VerificationResult].
+  ///
+  /// A key that is missing from the DID document, or not listed under the
+  /// relationship the proof purpose requires, is reported by the DID
+  /// verifier as an [SsiException] with code
+  /// [SsiExceptionType.invalidDidDocument]; that makes the proof invalid.
+  /// Any other exception, such as a DID resolution failure, is rethrown so
+  /// the caller can tell an outage from a forged proof.
+  ///
+  /// When [relationship] is given, the key [verificationMethod] of
+  /// [issuerDid] is first checked to hold it here, before [verifySignature]
+  /// runs. The check does not depend on `verifySignature`, which a subclass
+  /// may override with its own key lookup or run outside this zone.
+  static Future<VerificationResult> signatureResult(
+    VerificationRelationship? relationship,
+    Future<bool> Function() verifySignature, {
+    required String issuerDid,
+    required Uri verificationMethod,
+    DidResolver? didResolver,
+  }) async {
+    final resolver = _ResolveOnce(
+      didResolver ?? UniversalDIDResolver.defaultResolver,
+    );
+    final bool isValid;
+    try {
+      if (relationship != null) {
+        DidVerifier.refuseDidUrlQuery(issuerDid, verificationMethod.toString());
+        DidVerifier.findVerificationMethod(
+          await resolver.resolveDid(issuerDid),
+          issuerDid: issuerDid,
+          kid: verificationMethod.toString(),
+          relationship: relationship,
+        );
+      }
+      isValid = await runZoned(
+        verifySignature,
+        zoneValues: {
+          _signingRelationshipKey: relationship,
+          _signingDidResolverKey: resolver,
+        },
+      );
+    } on SsiException catch (e) {
+      if (e.code != SsiExceptionType.invalidDidDocument.code) rethrow;
+      return VerificationResult.invalid(errors: [e.message]);
+    }
+    if (!isValid) {
+      return VerificationResult.invalid(errors: ['signature invalid']);
     }
     return VerificationResult.ok();
   }
+
+  /// Whether [document] is checked as a presentation: [verifiesPresentation]
+  /// when given and the `type` agrees with it, otherwise what the `type`
+  /// says. `null` when the type names the other kind or both kinds.
+  static bool? _documentIsPresentation(
+    Map<String, dynamic> document,
+    bool? verifiesPresentation,
+  ) {
+    final type = document['type'];
+    final types = type is List
+        ? type
+        : type is String
+        ? [type]
+        : const <Object?>[];
+    final namesPresentation = types.contains('VerifiablePresentation');
+    final namesCredential = types.contains('VerifiableCredential');
+    if (namesPresentation && namesCredential) return null;
+    if (verifiesPresentation == null) return namesPresentation;
+    if (verifiesPresentation ? namesCredential : namesPresentation) return null;
+    return verifiesPresentation;
+  }
+}
+
+/// Resolves each DID once and returns the same document afterwards.
+class _ResolveOnce implements DidResolver {
+  _ResolveOnce(this._inner);
+
+  final DidResolver _inner;
+  final _documents = <String, Future<DidDocument>>{};
+
+  @override
+  Future<DidDocument> resolveDid(String did) =>
+      _documents.putIfAbsent(did, () => _inner.resolveDid(did));
 }

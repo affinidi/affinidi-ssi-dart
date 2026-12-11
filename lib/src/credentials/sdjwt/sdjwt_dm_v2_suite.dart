@@ -1,5 +1,6 @@
 import 'package:selective_disclosure_jwt/selective_disclosure_jwt.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_signer.dart';
 import '../../did/public_key_utils.dart';
@@ -200,6 +201,8 @@ final class SdJwtDm2Suite
       kid: input.sdJwt.header['kid'] as String?,
       issuerDid: input.issuer.id.toString(),
       didResolver: didResolver,
+      // Only a key the issuer lists for assertions may sign credentials.
+      relationship: VerificationRelationship.assertionMethod,
     );
 
     // Validate header JWK if present (defense-in-depth)
