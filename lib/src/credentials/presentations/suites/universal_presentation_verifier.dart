@@ -1,6 +1,7 @@
 import '../../../did/did_resolver.dart';
 import '../../../types.dart';
 import '../../proof/embedded_proof_suite.dart';
+import '../../sdjwt/sdjwt_key_binding_options.dart';
 import '../../suites/universal_verifier.dart';
 import '../../verification/vc_verifier.dart';
 import '../models/parsed_vp.dart';
@@ -41,6 +42,15 @@ final class UniversalPresentationVerifier {
   /// If not provided, the default universal DID resolver is used.
   final DidResolver? didResolver;
 
+  /// Checks applied to the key binding JWT of each holder-bound SD-JWT
+  /// credential in the presentation.
+  ///
+  /// Set [SdJwtKeyBindingOptions.expectedAudience] and
+  /// [SdJwtKeyBindingOptions.expectedNonce] to the values of your own
+  /// presentation request, so a presentation captured by another party
+  /// cannot be replayed to you.
+  final SdJwtKeyBindingOptions sdJwtKeyBinding;
+
   /// The default set of verifiers applied to every presentation.
   List<VpVerifier> get defaultVerifiers => List.unmodifiable(<VpVerifier>[
     VpExpiryVerifier(),
@@ -61,6 +71,8 @@ final class UniversalPresentationVerifier {
   ///   during verification. This is useful for implementing custom caching strategies
   ///   or for loading resources from non-standard locations.
   /// - [didResolver]: Custom DID resolver for resolving DID documents during verification.
+  /// - [sdJwtKeyBinding]: Checks for the key binding JWTs of SD-JWT
+  ///   credentials in the presentation; see [sdJwtKeyBinding].
   ///
   /// Example:
   /// ```dart
@@ -84,6 +96,7 @@ final class UniversalPresentationVerifier {
     List<VcVerifier>? customVclVerifiers,
     this.customDocumentLoader,
     this.didResolver,
+    this.sdJwtKeyBinding = const SdJwtKeyBindingOptions(),
   }) : customVerifiers = customVerifiers ?? [],
        customVclVerifiers = customVclVerifiers ?? [];
 
@@ -112,6 +125,7 @@ final class UniversalPresentationVerifier {
         customDocumentLoader: customDocumentLoader,
         didResolver: didResolver,
         customVerifiers: customVclVerifiers,
+        sdJwtKeyBinding: sdJwtKeyBinding,
       );
 
       // Verify each credential using the UniversalVerifier

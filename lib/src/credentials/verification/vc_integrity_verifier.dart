@@ -3,6 +3,8 @@ import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../models/parsed_vc.dart';
 import '../proof/embedded_proof_suite.dart' show DocumentLoader;
+import '../sdjwt/sdjwt_dm_v2_suite.dart';
+import '../sdjwt/sdjwt_key_binding_options.dart';
 import '../suites/vc_suites.dart';
 import 'vc_verifier.dart';
 
@@ -28,6 +30,13 @@ class VcIntegrityVerifier implements VcVerifier {
   /// If not provided, the default universal DID resolver is used.
   final DidResolver? didResolver;
 
+  /// Checks applied to the key binding JWT of a holder-bound SD-JWT
+  /// credential: its maximum age and, when set, the expected `aud` and
+  /// `nonce`. Without `aud` and `nonce`, a captured holder-bound
+  /// presentation is accepted by any verifier until it is
+  /// [SdJwtKeyBindingOptions.maxAge] old.
+  final SdJwtKeyBindingOptions sdJwtKeyBinding;
+
   /// Creates a [VcIntegrityVerifier].
   ///
   /// Optionally accepts:
@@ -35,6 +44,8 @@ class VcIntegrityVerifier implements VcVerifier {
   ///   This is useful for implementing custom caching strategies or for loading resources
   ///   from non-standard locations.
   /// - [didResolver] to use for custom DID resolution logic.
+  /// - [sdJwtKeyBinding] with the `aud` and `nonce` of your presentation
+  ///   request, checked against SD-JWT key binding JWTs.
   ///
   /// Example:
   /// ```dart
@@ -54,7 +65,11 @@ class VcIntegrityVerifier implements VcVerifier {
   /// // Verify a credential
   /// final result = await verifier.verify(credential);
   /// ```
-  VcIntegrityVerifier({this.customDocumentLoader, this.didResolver});
+  VcIntegrityVerifier({
+    this.customDocumentLoader,
+    this.didResolver,
+    this.sdJwtKeyBinding = const SdJwtKeyBindingOptions(),
+  });
 
   /// Verifies the signature and cryptographic integrity of the [data] credential.
   ///
@@ -71,10 +86,15 @@ class VcIntegrityVerifier implements VcVerifier {
     var integrityValid = false;
 
     try {
-      integrityValid = await vcSuite.verifyIntegrity(
-        data,
-        didResolver: didResolver,
-      );
+      integrityValid = switch ((vcSuite, data)) {
+        (final SdJwtDm2Suite suite, final SdJwtDataModelV2 sdJwt) =>
+          await suite.verifyIntegrity(
+            sdJwt,
+            didResolver: didResolver,
+            keyBinding: sdJwtKeyBinding,
+          ),
+        _ => await vcSuite.verifyIntegrity(data, didResolver: didResolver),
+      };
     } catch (e) {
       integrityValid = false;
     }
