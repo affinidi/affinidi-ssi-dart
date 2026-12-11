@@ -1,11 +1,17 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 import 'package:selective_disclosure_jwt/selective_disclosure_jwt.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_signer.dart';
 import '../../did/public_key_utils.dart';
 import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
+import '../../util/numeric_date.dart';
 import '../models/parsed_vc.dart';
 import '../models/sdjwt_signer_adapter.dart';
 import '../models/v2/vc_data_model_v2.dart';
@@ -168,44 +174,60 @@ final class SdJwtDm2Suite
   /// [input] - The SD-JWT credential to verify.
   /// [didResolver] - Optional custom DID resolver for offline/test verification.
   ///
-  /// Returns true if the credential's signature is valid, false otherwise.
+  /// Returns true only if:
+  /// - the issuer-signed JWT carries a valid signature from a key that the
+  ///   issuer DID lists under `assertionMethod`;
+  /// - `exp` and `nbf`, when present, are numeric dates that hold at
+  ///   `getNow()`;
+  /// - when the credential is bound to a holder key (`cnf` claim), a key
+  ///   binding JWT is attached and is valid for that key and for the
+  ///   disclosures presented.
+  ///
+  /// The key binding JWT is checked for its type, signature, time claims and
+  /// `sd_hash`. Its `aud` and `nonce` are not checked here; a verifier that
+  /// needs replay protection must check them against its own request.
   @override
   Future<bool> verifyIntegrity(
     SdJwtDataModelV2 input, {
     DateTime Function() getNow = DateTime.now,
     DidResolver? didResolver,
   }) async {
-    final algorithm = SignatureScheme.fromAlg(
-      input.sdJwt.header['alg'] as String,
-    );
-    var now = getNow();
-    final exp = input.sdJwt.payload['exp'];
-    if (exp != null &&
-        now.isAfter(
-          DateTime.fromMillisecondsSinceEpoch((exp as int) * 1000, isUtc: true),
-        )) {
+    final sdJwt = input.sdJwt;
+    final alg = sdJwt.header['alg'];
+    if (alg is! String) return false;
+    final algorithm = SignatureScheme.fromAlg(alg);
+
+    final now = getNow();
+    final exp = sdJwt.payload['exp'];
+    final nbf = sdJwt.payload['nbf'];
+    if ((exp != null && !isNumericDate(exp)) ||
+        (nbf != null && !isNumericDate(nbf))) {
+      return false;
+    }
+    if (exp != null && now.isAfter(fromNumericDate(exp as num))) {
+      return false;
+    }
+    if (nbf != null && now.isBefore(fromNumericDate(nbf as num))) {
       return false;
     }
 
-    final nbf = input.sdJwt.payload['nbf'];
-    if (nbf != null &&
-        now.isBefore(
-          DateTime.fromMillisecondsSinceEpoch((nbf as int) * 1000, isUtc: true),
-        )) {
-      return false;
-    }
+    final kid = sdJwt.header['kid'];
+    if (kid != null && kid is! String) return false;
 
     final verifier = await SdJwtDidVerifier.create(
       algorithm: algorithm,
-      kid: input.sdJwt.header['kid'] as String?,
+      kid: kid as String?,
       issuerDid: input.issuer.id.toString(),
       didResolver: didResolver,
+      // Only a key the issuer lists for assertions may sign credentials.
+      relationship: VerificationRelationship.assertionMethod,
     );
 
     // Validate header JWK if present (defense-in-depth)
-    final headerJwk = input.sdJwt.header['jwk'];
+    final headerJwk = sdJwt.header['jwk'];
     if (headerJwk != null) {
-      if (!areJwksEqual(headerJwk as Map<String, dynamic>, verifier.jwk)) {
+      if (headerJwk is! Map<String, dynamic> ||
+          !areJwksEqual(headerJwk, verifier.jwk)) {
         throw SsiException(
           message: 'Header JWK does not match the public key from DID document',
           code: SsiExceptionType.invalidVC.code,
@@ -213,12 +235,125 @@ final class SdJwtDm2Suite
       }
     }
 
-    final SdJwt(:bool? isVerified) = SdJwtHandlerV1().verify(
-      sdJwt: input.sdJwt,
-      verifier: verifier,
-    );
+    // Check the issuer signature here. selective_disclosure_jwt 1.1.1 marks
+    // the JWS as verified without looking at the result of its signature
+    // check, so its status cannot be relied on for this.
+    if (!verifier.isAllowedAlgorithm(alg) ||
+        !_verifyJwsSignature(sdJwt.jwsString, verifier)) {
+      return false;
+    }
 
-    return isVerified!;
+    // A credential bound to a holder key (`cnf`) is only valid when
+    // presented with a key binding JWT signed by that key. A key binding JWT
+    // without `cnf` cannot be checked and is rejected too.
+    final isHolderBound = sdJwt.payload.containsKey('cnf');
+    final kbJwt = sdJwt.kbString;
+    final hasKeyBinding = kbJwt != null && kbJwt.isNotEmpty;
+    if (!isHolderBound && !hasKeyBinding) return true;
+    if (!isHolderBound || !hasKeyBinding) return false;
+
+    return _verifyKeyBinding(sdJwt, kbJwt, now);
+  }
+
+  /// Largest clock difference accepted for a key binding JWT `iat`.
+  static const _kbClockSkew = Duration(minutes: 5);
+
+  /// Asymmetric algorithms accepted for key binding JWTs.
+  static const _kbAlgorithms = {
+    'ES256',
+    'ES384',
+    'ES512',
+    'ES256K',
+    'EdDSA',
+    'RS256',
+    'RS384',
+    'RS512',
+    'PS256',
+    'PS384',
+    'PS512',
+  };
+
+  /// Verifies the key binding JWT [kbJwt] of [sdJwt] (SD-JWT §4.3, §7.3):
+  /// `typ` is `kb+jwt`, the signature is by the `cnf.jwk` key, `iat` is a
+  /// NumericDate not in the future, `exp` (if any) has not passed, and
+  /// `sd_hash` is the hash of the presented SD-JWT.
+  ///
+  /// This is done here rather than by selective_disclosure_jwt 1.1.1, which
+  /// requires an `exp` that its own presentation code never sets and hashes
+  /// the key binding JWT into `sd_hash`.
+  static bool _verifyKeyBinding(SdJwt sdJwt, String kbJwt, DateTime now) {
+    try {
+      final parts = kbJwt.split('.');
+      if (parts.length != 3) return false;
+      final header = _decodeJsonObject(parts[0]);
+      final claims = _decodeJsonObject(parts[1]);
+      if (header == null || claims == null) return false;
+
+      if (header['typ'] != 'kb+jwt') return false;
+      final alg = header['alg'];
+      if (alg is! String || !_kbAlgorithms.contains(alg)) return false;
+
+      final cnf = sdJwt.payload['cnf'];
+      final holderJwk = cnf is Map<String, dynamic> ? cnf['jwk'] : null;
+      if (holderJwk is! Map<String, dynamic>) return false;
+
+      final holderVerifier = SDKeyVerifier(
+        SdPublicKey(holderJwk, SdJwtSignAlgorithm.fromString(alg)),
+      );
+      final signature = base64Url.decode(base64Url.normalize(parts[2]));
+      if (!holderVerifier.verify(
+        Uint8List.fromList(ascii.encode('${parts[0]}.${parts[1]}')),
+        Uint8List.fromList(signature),
+      )) {
+        return false;
+      }
+
+      final iat = claims['iat'];
+      if (!isNumericDate(iat) ||
+          fromNumericDate(iat as num).isAfter(now.add(_kbClockSkew))) {
+        return false;
+      }
+      final exp = claims['exp'];
+      if (exp != null &&
+          (!isNumericDate(exp) || now.isAfter(fromNumericDate(exp as num)))) {
+        return false;
+      }
+
+      final sdAlg = sdJwt.payload['_sd_alg'] ?? 'sha-256';
+      if (sdAlg != 'sha-256') return false;
+      final serialized = sdJwt.serialized;
+      final presented = serialized.endsWith(kbJwt)
+          ? serialized.substring(0, serialized.length - kbJwt.length)
+          : serialized;
+      final expectedSdHash = base64Url
+          .encode(sha256.convert(ascii.encode(presented)).bytes)
+          .replaceAll('=', '');
+      return claims['sd_hash'] == expectedSdHash;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Map<String, dynamic>? _decodeJsonObject(String segment) {
+    final decoded = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(segment))),
+    );
+    return decoded is Map<String, dynamic> ? decoded : null;
+  }
+
+  static bool _verifyJwsSignature(String jws, SdJwtDidVerifier verifier) {
+    final parts = jws.split('.');
+    if (parts.length != 3) return false;
+    try {
+      final signingInput = ascii.encode('${parts[0]}.${parts[1]}');
+      final signature = base64Url.decode(base64Url.normalize(parts[2]));
+      return verifier.verify(
+        Uint8List.fromList(signingInput),
+        Uint8List.fromList(signature),
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Creates a default disclosure frame if none is provided.
@@ -321,6 +456,16 @@ Signer _createSdJwtSigner(DidSigner signer) {
   return SdJwtSignerAdapter(signer);
 }
 
+String _numericDateToIso(Object value, String claim) {
+  if (!isNumericDate(value)) {
+    throw SsiException(
+      message: 'Invalid JWT claim `$claim`: expected a NumericDate',
+      code: SsiExceptionType.invalidVC.code,
+    );
+  }
+  return fromNumericDate(value as num).toIso8601String();
+}
+
 /// Converts JWT standard claims back to VC Data Model v2 format.
 ///
 /// [claims] - The JWT claims to convert.
@@ -331,20 +476,12 @@ Map<String, dynamic> _convertJwtClaimsToVc(Map<String, dynamic> claims) {
 
   final exp = vcClaims.remove('exp');
   if (exp != null) {
-    vcClaims[VcDataModelV2Key.validUntil.key] =
-        DateTime.fromMillisecondsSinceEpoch(
-          (exp as int) * 1000,
-          isUtc: true,
-        ).toIso8601String();
+    vcClaims[VcDataModelV2Key.validUntil.key] = _numericDateToIso(exp, 'exp');
   }
 
   final nbf = vcClaims.remove('nbf');
   if (nbf != null) {
-    vcClaims[VcDataModelV2Key.validFrom.key] =
-        DateTime.fromMillisecondsSinceEpoch(
-          (nbf as int) * 1000,
-          isUtc: true,
-        ).toIso8601String();
+    vcClaims[VcDataModelV2Key.validFrom.key] = _numericDateToIso(nbf, 'nbf');
   }
 
   vcClaims.remove('iat');

@@ -34,7 +34,7 @@ mixin SdJwtParser implements VerifiableDataParser<String, SdJwt> {
     if (!input.startsWith('ey')) return false;
 
     try {
-      final jwt = SdJwt.parse(input);
+      final jwt = _parseSdJwt(input);
       return hasValidPayload(jwt);
     } catch (e) {
       developer.log('Failed to decode SD-JWT: $e');
@@ -59,6 +59,20 @@ mixin SdJwtParser implements VerifiableDataParser<String, SdJwt> {
       );
     }
 
+    return _parseSdJwt(input);
+  }
+}
+
+/// Parses a serialized SD-JWT, with or without a trailing key binding JWT.
+///
+/// selective_disclosure_jwt 1.1.1 rejects any serialization that ends in a
+/// key binding JWT, so the key binding JWT is split off, the rest is parsed,
+/// and the key binding JWT is attached again.
+SdJwt _parseSdJwt(String input) {
+  final lastSeparator = input.lastIndexOf('~');
+  if (lastSeparator == -1 || lastSeparator == input.length - 1) {
     return SdJwt.parse(input);
   }
+  final kbJwt = input.substring(lastSeparator + 1);
+  return SdJwt.parse(input.substring(0, lastSeparator + 1)).withKbJwt(kbJwt);
 }
