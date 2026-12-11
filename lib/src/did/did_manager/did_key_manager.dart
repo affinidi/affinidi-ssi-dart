@@ -25,7 +25,9 @@ class DidKeyManager extends DidManager {
   Future<AddVerificationMethodResult> addVerificationMethod(
     String walletKeyId, {
     Set<VerificationRelationship>? relationships,
-  }) async {
+  }) => serialized(() async {
+    // The check below and the writes form one change, so two concurrent
+    // calls cannot both add a key.
     final verificationMethods = await store.verificationMethodIds;
     if (verificationMethods.isNotEmpty) {
       throw SsiException(
@@ -53,7 +55,7 @@ class DidKeyManager extends DidManager {
     }
 
     return result;
-  }
+  });
 
   /// Maps the X25519 key agreement method to the wallet key ID for Ed25519 keys
   Future<void> _mapX25519KeyAgreementMethod(String walletKeyId) async {

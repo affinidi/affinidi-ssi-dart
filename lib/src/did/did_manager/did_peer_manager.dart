@@ -46,7 +46,9 @@ class DidPeerManager extends DidManager {
   Future<AddVerificationMethodResult> addVerificationMethod(
     String walletKeyId, {
     Set<VerificationRelationship>? relationships,
-  }) async {
+  }) => serialized(() async {
+    // The check below and the writes in super form one change, so two
+    // concurrent calls cannot both pass it.
     if (preferredNumalgo == DidPeerType.peer0) {
       // Track wallet keys, not VMs: `did:peer:0` encodes exactly one key, but
       // a single wallet key can legitimately back multiple VMs in the store
@@ -70,7 +72,7 @@ class DidPeerManager extends DidManager {
       walletKeyId,
       relationships: relationships,
     );
-  }
+  });
 
   @override
   Future<void> addServiceEndpoint(ServiceEndpoint endpoint) async {
