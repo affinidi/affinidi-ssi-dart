@@ -1,16 +1,13 @@
 // ignore_for_file: avoid_print
 import 'dart:convert';
 
-import 'package:base_codecs/base_codecs.dart';
 import 'package:ssi/ssi.dart';
 
+import '../../../../utility.dart';
 import '../../../did/did_signer.dart';
 
 Future<void> main() async {
-  // Example seed for deterministic key generation
-  final seed = hexDecode(
-    'a1772b144344781f2a55fc4d5e49f3767bb0967205ad08454a09c76d96fd2ccd',
-  );
+  final seed = randomSeed();
 
   // Initialize signer using the seed
   final signer = await initSigner(seed);
