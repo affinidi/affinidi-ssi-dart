@@ -13,6 +13,7 @@ import '../../types.dart';
 import '../../util/base64_util.dart';
 import 'embedded_proof_suite.dart';
 import 'proof_validation_utils.dart';
+import 'remote_context_loader.dart';
 
 /// Base class for SECP256K1 signature verifiers.
 abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
@@ -497,19 +498,7 @@ typedef LibDocumentLoader =
     Future<RemoteDocument> Function(Uri url, LoadDocumentOptions? options);
 
 LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
-    (Uri url, LoadDocumentOptions? options) async {
-      final fromCache = _documentCache[url];
-      if (fromCache != null) {
-        return Future.value(fromCache);
-      }
-
-      final custom = await customLoader(url);
-      if (custom != null) {
-        return Future.value(RemoteDocument(document: custom));
-      }
-
-      return loadDocument(url, options);
-    };
+    cachedContextLoader(_documentCache, customLoader);
 
 final _documentCache = <Uri, RemoteDocument>{
   Uri.parse('https://w3id.org/security/v2'): RemoteDocument(
