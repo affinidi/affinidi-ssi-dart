@@ -279,6 +279,8 @@ DidDocument _resolveDidPeer2(String did) {
 
 /// Builds a DID Document for ED25519 keys.
 DidDocument _buildEDDoc(List<String> context, String id, String keyPart) {
+  // Throws SsiException for a key that is not a usable Ed25519 key, such
+  // as a small-order point.
   final x25519PubKey = ed25519PublicToX25519Public(
     base58Bitcoin.decode(keyPart).sublist(2),
   );
