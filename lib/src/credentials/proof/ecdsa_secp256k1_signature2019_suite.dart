@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:http/http.dart' show ClientException;
 import 'package:json_ld_processor/json_ld_processor.dart';
 
 import '../../did/did_signer.dart';
@@ -11,6 +9,7 @@ import '../../util/base64_util.dart';
 import 'base_secp256k1_verifier.dart';
 import 'embedded_proof.dart';
 import 'embedded_proof_suite.dart';
+import 'remote_context_loader.dart';
 
 const _signatureType = 'EcdsaSecp256k1Signature2019';
 const _securityContext = 'https://w3id.org/security/v2';
@@ -113,42 +112,7 @@ class Secp256k1Signature2019Generator extends EmbeddedProofSuiteCreateOptions
   }
 
   static LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
-      (Uri url, LoadDocumentOptions? options) async {
-        final fromCache = _documentCache[url];
-        if (fromCache != null) {
-          return Future.value(fromCache);
-        }
-
-        final custom = await customLoader(url);
-        if (custom != null) {
-          return Future.value(RemoteDocument(document: custom));
-        }
-
-        try {
-          return await loadDocument(url, options);
-        } on ClientException catch (e) {
-          throw RemoteContextLoadException(
-            uri: url,
-            cause: 'Network error: ${e.message}',
-          );
-        } on TimeoutException catch (e) {
-          throw RemoteContextLoadException(
-            uri: url,
-            cause: 'Timeout: ${e.message ?? "Request timed out"}',
-          );
-        } on FormatException catch (e) {
-          throw RemoteContextLoadException(
-            uri: url,
-            cause: 'Invalid JSON response: ${e.message}',
-          );
-        } catch (e) {
-          // Catch any other errors including JsonLdError from the processor
-          if (e.toString().contains('loading remote context failed')) {
-            throw RemoteContextLoadException(uri: url, cause: e.toString());
-          }
-          throw RemoteContextLoadException(uri: url, cause: e);
-        }
-      };
+      cachedContextLoader(_documentCache, customLoader);
 
   static final _documentCache = <Uri, RemoteDocument>{
     Uri.parse('https://w3id.org/security/v2'): RemoteDocument(

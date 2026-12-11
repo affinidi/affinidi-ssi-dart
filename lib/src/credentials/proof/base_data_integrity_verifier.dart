@@ -1,8 +1,6 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:http/http.dart' show ClientException;
 import 'package:json_ld_processor/json_ld_processor.dart';
 
 import '../../did/did_resolver.dart';
@@ -15,6 +13,7 @@ import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import 'embedded_proof_suite.dart';
 import 'proof_validation_utils.dart';
+import 'remote_context_loader.dart';
 
 /// Base class for Data Integrity proof verifiers.
 abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
@@ -320,41 +319,7 @@ typedef LibDocumentLoader =
     Future<RemoteDocument> Function(Uri url, LoadDocumentOptions? options);
 
 LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
-    (Uri url, LoadDocumentOptions? options) async {
-      final fromCache = _documentCache[url];
-      if (fromCache != null) {
-        return Future.value(fromCache);
-      }
-
-      final custom = await customLoader(url);
-      if (custom != null) {
-        return Future.value(RemoteDocument(document: custom));
-      }
-
-      try {
-        return await loadDocument(url, options);
-      } on ClientException catch (e) {
-        throw RemoteContextLoadException(
-          uri: url,
-          cause: 'Network error: ${e.message}',
-        );
-      } on TimeoutException catch (e) {
-        throw RemoteContextLoadException(
-          uri: url,
-          cause: 'Timeout: ${e.message ?? "Request timed out"}',
-        );
-      } on FormatException catch (e) {
-        throw RemoteContextLoadException(
-          uri: url,
-          cause: 'Invalid JSON response: ${e.message}',
-        );
-      } catch (e) {
-        if (e.toString().contains('loading remote context failed')) {
-          throw RemoteContextLoadException(uri: url, cause: e.toString());
-        }
-        throw RemoteContextLoadException(uri: url, cause: e);
-      }
-    };
+    cachedContextLoader(_documentCache, customLoader);
 
 /// Creates a cached document loader.
 LibDocumentLoader createCacheDocumentLoader(DocumentLoader customLoader) =>
