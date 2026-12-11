@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
+import 'dart:typed_data';
 
 import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
@@ -11,6 +12,7 @@ import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../../util/base64_util.dart';
 import '../../util/jwt_util.dart';
+import '../../util/numeric_date.dart';
 import '../credentials.dart';
 
 part 'jwt_data_model_v1.dart';
@@ -114,9 +116,7 @@ final class JwtDm1Suite
     var now = getNow();
     final exp = input.jws.payload['exp'];
     if (exp != null &&
-        now.isAfter(
-          DateTime.fromMillisecondsSinceEpoch((exp as int) * 1000, isUtc: true),
-        )) {
+        (!isNumericDate(exp) || now.isAfter(fromNumericDate(exp as num)))) {
       return false;
     }
 
@@ -124,9 +124,24 @@ final class JwtDm1Suite
     final encodedPayload = segments[1];
     final encodedSignature = segments[2];
 
-    final decodedHeader =
-        jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedHeader)))
-            as Map<String, dynamic>;
+    final Object? decodedHeader;
+    final Object? payload;
+    try {
+      decodedHeader = jsonDecode(
+        utf8.decode(base64UrlNoPadDecode(encodedHeader)),
+      );
+      // Decode the payload again instead of reading `input.jws.payload`:
+      // parsing overwrites `vc.issuer` with `iss`, so the parsed payload
+      // always shows the two agreeing. Only the raw token shows whether they
+      // differ.
+      payload = jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedPayload)));
+    } catch (_) {
+      return false;
+    }
+    if (decodedHeader is! Map<String, dynamic> ||
+        payload is! Map<String, dynamic>) {
+      return false;
+    }
 
     final toSign = ascii.encode('$encodedHeader.$encodedPayload');
 
@@ -139,12 +154,6 @@ final class JwtDm1Suite
     // One string, used both for the issuer comparison and for the resolver.
     final signingKeyDid = Uri.parse(kid).removeFragment().toString();
 
-    // Decode the payload again instead of reading `input.jws.payload`: parsing
-    // overwrites `vc.issuer` with `iss`, so the parsed payload always shows the
-    // two agreeing. Only the raw token shows whether they differ.
-    final payload =
-        jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedPayload)))
-            as Map<String, dynamic>;
     // The object form of `iss` ({"id": ...}) is accepted because credentials
     // issued that way exist (see the Ed25519 fixture); anything else is not.
     final iss = payload['iss'];
@@ -162,9 +171,9 @@ final class JwtDm1Suite
     }
 
     //TODO(FTL-20735) add discovery
-    final algorithm = SignatureScheme.fromAlg(
-      input.jws.header['alg'] as String,
-    );
+    final alg = decodedHeader['alg'];
+    if (alg is! String) return false;
+    final algorithm = SignatureScheme.fromAlg(alg);
 
     final verifier = await DidVerifier.create(
       algorithm: algorithm,
@@ -178,7 +187,8 @@ final class JwtDm1Suite
     // Validate header JWK if present (defense-in-depth)
     final headerJwk = decodedHeader['jwk'];
     if (headerJwk != null) {
-      if (!areJwksEqual(headerJwk as Map<String, dynamic>, verifier.jwk)) {
+      if (headerJwk is! Map<String, dynamic> ||
+          !areJwksEqual(headerJwk, verifier.jwk)) {
         throw SsiException(
           message: 'Header JWK does not match the public key from DID document',
           code: SsiExceptionType.invalidVC.code,
@@ -186,7 +196,13 @@ final class JwtDm1Suite
       }
     }
 
-    return verifier.verify(toSign, base64UrlNoPadDecode(encodedSignature));
+    final Uint8List signature;
+    try {
+      signature = base64UrlNoPadDecode(encodedSignature);
+    } catch (_) {
+      return false;
+    }
+    return verifier.verify(toSign, signature);
   }
 
   static String? _issuerId(Object? issuer) => switch (issuer) {

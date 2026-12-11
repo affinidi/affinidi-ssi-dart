@@ -99,12 +99,15 @@ class JwtVcDataModelV1 extends VcDataModelV1
     Map<String, dynamic> json,
     String jsonField,
   ) {
-    if (payload[payloadField] != null && payload[payloadField] is int) {
-      json[jsonField] = DateTime.fromMillisecondsSinceEpoch(
-        (payload[payloadField] as int) * 1000,
-        isUtc: true,
-      ).toIso8601String();
+    final value = payload[payloadField];
+    if (value == null) return;
+    if (!isNumericDate(value)) {
+      throw SsiException(
+        message: 'Invalid JWT claim `$payloadField`: expected a NumericDate',
+        code: SsiExceptionType.invalidVC.code,
+      );
     }
+    json[jsonField] = fromNumericDate(value as num).toIso8601String();
   }
 }
 
