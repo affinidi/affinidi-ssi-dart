@@ -4,14 +4,17 @@ import 'dart:typed_data';
 import 'package:json_ld_processor/json_ld_processor.dart';
 import 'package:pointycastle/api.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
+import '../../did/verification_relationship_scope.dart';
 import '../../exceptions/json_ld_exception.dart';
 import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../../util/base64_util.dart';
 import 'embedded_proof_suite.dart';
+import 'proof_purpose.dart';
 import 'proof_validation_utils.dart';
 import 'remote_context_loader.dart';
 
@@ -122,11 +125,18 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         rethrow;
       }
 
-      final isValid = await verifySignature(
-        originalProofValue as String,
-        issuerDid,
-        verificationMethod,
-        hash,
+      // The proof purpose was checked above; the key must also be listed
+      // under the matching relationship in the DID document.
+      final isValid = await runWithRequiredRelationship(
+        proof['proofPurpose'] == ProofPurpose.authentication.value
+            ? VerificationRelationship.authentication
+            : VerificationRelationship.assertionMethod,
+        () => verifySignature(
+          originalProofValue as String,
+          issuerDid,
+          verificationMethod,
+          hash,
+        ),
       );
 
       if (!isValid) {

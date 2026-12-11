@@ -8,8 +8,11 @@ import '../key_pair/ed25519_verifier.dart';
 import '../types.dart';
 import '../util/base64_util.dart';
 import 'did_document/index.dart';
+import 'did_manager/verification_relationship.dart';
 import 'did_resolver.dart';
+import 'public_key_utils.dart';
 import 'universal_did_resolver.dart';
+import 'verification_relationship_scope.dart';
 import 'verifier.dart';
 
 /// A verifier for DID documents.
@@ -40,16 +43,25 @@ class DidVerifier implements Verifier {
   /// [issuerDid] - The DID of the issuer.
   /// [kid] - The key ID to use for verification.
   /// [didResolver] - Optional DID resolver instance. If not provided, uses the default UniversalDIDResolver.
+  /// [relationship] - Optional verification relationship the key must hold.
+  ///   When set, the key must be listed under that relationship in the DID
+  ///   document (for example [VerificationRelationship.assertionMethod] for a
+  ///   key that signs credentials). When `null`, any verification method of
+  ///   the DID document is accepted, unless a proof verifier in the library
+  ///   requires one for the current verification.
   ///
   /// Returns a new [DidVerifier] instance.
   ///
-  /// Throws [SsiException] if there is an error resolving the DID document.
+  /// Throws [SsiException] if there is an error resolving the DID document,
+  /// or if the key is not listed under [relationship].
   static Future<DidVerifier> create({
     required SignatureScheme algorithm,
     required String issuerDid,
     String? kid,
     DidResolver? didResolver,
+    VerificationRelationship? relationship,
   }) async {
+    relationship ??= requiredRelationshipInScope;
     final resolver = didResolver ?? UniversalDIDResolver.defaultResolver;
     final didDocument = await resolver.resolveDid(issuerDid);
     final kidToUse = kid ?? didDocument.assertionMethod.firstOrNull?.id;
@@ -62,12 +74,14 @@ class DidVerifier implements Verifier {
       );
     }
 
-    VerificationMethod? verificationMethod;
     final fragment = kidToUse.contains('#')
         ? kidToUse.split('#').last
         : kidToUse;
-    verificationMethod = didDocument.verificationMethod.firstWhere(
-      (method) => method.id == kidToUse || method.id.endsWith('#$fragment'),
+    bool matchesKid(VerificationMethod method) =>
+        method.id == kidToUse || method.id.endsWith('#$fragment');
+
+    final verificationMethod = didDocument.verificationMethod.firstWhere(
+      matchesKid,
       orElse: () => throw SsiException(
         message:
             'Verification method with id $kidToUse not found in DID Document for $issuerDid',
@@ -77,6 +91,32 @@ class DidVerifier implements Verifier {
 
     final jwk = verificationMethod.asJwk();
     final jwkMap = Map<String, dynamic>.from(jwk.toJson());
+
+    // The key must be listed under [relationship]: by the same verification
+    // method id, or as another verification method with the same public key
+    // (did:peer:2, for example, lists one key once per purpose).
+    bool holdsSameKey(VerificationMethod method) {
+      try {
+        return areJwksEqual(
+          Map<String, dynamic>.from(method.asJwk().toJson()),
+          jwkMap,
+        );
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (relationship != null &&
+        !_relationshipMethods(
+          didDocument,
+          relationship,
+        ).any((method) => matchesKid(method) || holdsSameKey(method))) {
+      throw SsiException(
+        message:
+            'Verification method $kidToUse is not authorized for ${relationship.name} in DID Document for $issuerDid',
+        code: SsiExceptionType.invalidDidDocument.code,
+      );
+    }
 
     if (!_isAlgorithmCompatibleWithJwk(jwkMap, algorithm.alg ?? '')) {
       throw SsiException(
@@ -88,6 +128,19 @@ class DidVerifier implements Verifier {
 
     return DidVerifier._(algorithm, kidToUse, jwkMap);
   }
+
+  static List<VerificationMethod> _relationshipMethods(
+    DidDocument didDocument,
+    VerificationRelationship relationship,
+  ) => switch (relationship) {
+    VerificationRelationship.authentication => didDocument.authentication,
+    VerificationRelationship.assertionMethod => didDocument.assertionMethod,
+    VerificationRelationship.capabilityInvocation =>
+      didDocument.capabilityInvocation,
+    VerificationRelationship.capabilityDelegation =>
+      didDocument.capabilityDelegation,
+    VerificationRelationship.keyAgreement => didDocument.keyAgreement,
+  };
 
   @override
   bool isAllowedAlgorithm(String algorithm) {

@@ -183,6 +183,7 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
       verificationMethod,
       hash,
       _ecdsaCryptosuite,
+      didResolver: didResolver,
     );
   }
 }
