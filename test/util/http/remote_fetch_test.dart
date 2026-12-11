@@ -668,6 +668,7 @@ void main() {
         };
 
         final result = await DataIntegrityEddsaRdfcVerifier(
+          verifiesPresentation: false,
           issuerDid: issuerDid,
         ).verify(document);
 

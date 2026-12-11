@@ -50,6 +50,7 @@ void main() async {
       );
 
       final proofVerifier = Secp256k1Signature2019Verifier(
+        verifiesPresentation: false,
         issuerDid: signer.did,
       );
 
@@ -65,6 +66,7 @@ void main() async {
 
     test('CWE issued must verify', () async {
       final proofVerifier = Secp256k1Signature2019Verifier(
+        verifiesPresentation: false,
         issuerDid: cweResponse['issuer'] as String,
       );
       final verificationResult = await proofVerifier.verify(cweResponse);

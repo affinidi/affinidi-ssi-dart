@@ -174,6 +174,7 @@ void main() {
                 as Map<String, dynamic>;
         final kid = header['kid'] as String;
         final verifier = await DidVerifier.create(
+          relationship: VerificationRelationship.assertionMethod,
           algorithm: SignatureScheme.fromAlg(header['alg'] as String),
           kid: kid,
           issuerDid: kid.split('#').first,

@@ -58,6 +58,7 @@ void main() async {
           );
 
           final proofVerifier = DataIntegrityEddsaRdfcVerifier(
+            verifiesPresentation: false,
             issuerDid: edSigner.did,
           );
 
@@ -116,6 +117,7 @@ void main() async {
             );
 
             final proofVerifier = DataIntegrityEddsaRdfcVerifier(
+              verifiesPresentation: false,
               issuerDid: edSigner.did,
             );
             final verificationResult = await proofVerifier.verify(
@@ -300,6 +302,7 @@ void main() async {
       );
 
       final proofVerifier = DataIntegrityEddsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: edSigner.did,
       );
 
@@ -349,6 +352,7 @@ void main() async {
         );
 
         final proofVerifier = DataIntegrityEddsaJcsVerifier(
+          verifiesPresentation: false,
           verifierDid: edSigner.did,
         );
         final verificationResult = await proofVerifier.verify(
@@ -391,6 +395,7 @@ void main() async {
       expect(proof.containsKey('@context'), true);
 
       final proofVerifier = DataIntegrityEddsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: edSigner.did,
       );
       final verificationResult = await proofVerifier.verify(credentialJson);

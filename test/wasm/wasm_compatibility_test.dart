@@ -91,6 +91,7 @@ void main() {
         customDocumentLoader: _loadDocument,
       );
       final verifier = DataIntegrityEcdsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: signer.did,
         customDocumentLoader: _loadDocument,
       );
@@ -135,6 +136,7 @@ void main() {
       );
 
       final result = await Secp256k1Signature2019Verifier(
+        verifiesPresentation: false,
         issuerDid: signer.did,
       ).verify(issued.toJson());
 

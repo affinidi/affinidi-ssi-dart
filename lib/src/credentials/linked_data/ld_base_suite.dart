@@ -43,15 +43,24 @@ abstract class LdBaseSuite<VC extends DocWithEmbeddedProof, Model extends VC>
   /// If not provided, a default no-op loader is used, which always returns null.
   final DocumentLoader? customDocumentLoader;
 
+  /// Whether this suite handles presentations rather than credentials.
+  ///
+  /// It decides the proof purpose a proof must carry (`authentication` for
+  /// a presentation, `assertionMethod` for a credential), so the purpose is
+  /// not taken from the `type` the signer wrote into the document.
+  final bool isPresentationSuite;
+
   /// Constructs a new [LdBaseSuite] with the required context URL.
   ///
-  /// Optional [proofKey], [contextKey], [issuerKey], and [customDocumentLoader] parameters
+  /// Optional [proofKey], [contextKey], [issuerKey], [customDocumentLoader]
+  /// and [isPresentationSuite] parameters
   LdBaseSuite({
     required this.contextUrl,
     this.proofKey = 'proof',
     this.contextKey = '@context',
     this.issuerKey = 'issuer',
     this.customDocumentLoader,
+    this.isPresentationSuite = false,
   });
 
   @override
@@ -189,36 +198,42 @@ abstract class LdBaseSuite<VC extends DocWithEmbeddedProof, Model extends VC>
               issuerDid: issuerDid,
               customDocumentLoader: loader,
               didResolver: didResolver,
+              verifiesPresentation: isPresentationSuite,
             );
           case JcsUtils.ecdsaJcs2019:
             return DataIntegrityEcdsaJcsVerifier(
               verifierDid: issuerDid,
               customDocumentLoader: loader,
               didResolver: didResolver,
+              verifiesPresentation: isPresentationSuite,
             );
           case 'eddsa-rdfc-2022':
             return DataIntegrityEddsaRdfcVerifier(
               issuerDid: issuerDid,
               customDocumentLoader: loader,
               didResolver: didResolver,
+              verifiesPresentation: isPresentationSuite,
             );
           case JcsUtils.eddsaJcs2022:
             return DataIntegrityEddsaJcsVerifier(
               verifierDid: issuerDid,
               customDocumentLoader: loader,
               didResolver: didResolver,
+              verifiesPresentation: isPresentationSuite,
             );
           case 'mldsa44-rdfc-2024':
             return DataIntegrityMldsaRdfcVerifier(
               issuerDid: issuerDid,
               customDocumentLoader: loader,
               didResolver: didResolver,
+              verifiesPresentation: isPresentationSuite,
             );
           case 'mldsa44-jcs-2024':
             return DataIntegrityMldsaJcsVerifier(
               verifierDid: issuerDid,
               customDocumentLoader: loader,
               didResolver: didResolver,
+              verifiesPresentation: isPresentationSuite,
             );
           default:
             return null;
@@ -228,6 +243,7 @@ abstract class LdBaseSuite<VC extends DocWithEmbeddedProof, Model extends VC>
           issuerDid: issuerDid,
           customDocumentLoader: loader,
           didResolver: didResolver,
+          verifiesPresentation: isPresentationSuite,
         );
       default:
         return null;

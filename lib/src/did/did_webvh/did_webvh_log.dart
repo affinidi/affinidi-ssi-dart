@@ -1337,8 +1337,11 @@ class DidWebVhLog {
 
     if (!skipProofVerification) {
       // Use the Data Integrity verifier
+      // A log entry is not a presentation: its proof must be an
+      // assertionMethod proof by the update key.
       final verifier = DataIntegrityEddsaJcsVerifier(
         verifierDid: verifierDidKey,
+        verifiesPresentation: false,
       );
 
       final result = await verifier.verify(documentToVerify);

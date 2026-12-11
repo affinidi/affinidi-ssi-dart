@@ -94,6 +94,7 @@ Future<void> main() async {
   final mockResolver = _StaticDidResolver(didDocument);
 
   final verifier = DataIntegrityMldsaJcsVerifier(
+    verifiesPresentation: false,
     verifierDid: did,
     didResolver: mockResolver,
   );

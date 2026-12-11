@@ -40,6 +40,7 @@ void main() {
       'should correctly handle algorithm support for Ed25519 keys',
       () async {
         final verifier = await DidVerifier.create(
+          relationship: VerificationRelationship.assertionMethod,
           algorithm: SignatureScheme.ed25519,
           kid: kid,
           issuerDid: didKey,
@@ -54,6 +55,7 @@ void main() {
 
     test('should reject invalid signatures for Ed25519 keys', () async {
       final verifier = await DidVerifier.create(
+        relationship: VerificationRelationship.assertionMethod,
         algorithm: SignatureScheme.ed25519,
         kid: kid,
         issuerDid: didKey,
@@ -79,6 +81,7 @@ void main() {
     test('algorithm mismatch throws error', () async {
       void act() async {
         await DidVerifier.create(
+          relationship: VerificationRelationship.assertionMethod,
           algorithm: SignatureScheme.ecdsa_p256_sha256,
           kid: kid,
           issuerDid: didKey,
@@ -107,6 +110,7 @@ void main() {
         final mockResolver = MockDidResolver(didDocument);
 
         final verifier = await DidVerifier.create(
+          relationship: VerificationRelationship.assertionMethod,
           algorithm: SignatureScheme.ecdsa_secp256k1_sha256,
           kid: 'zQ3shZpqW9nCcCo9Lz74rG4vYXra1fVDYCzyomC2zNZhaDa7R',
           issuerDid: didKey,
@@ -127,6 +131,7 @@ void main() {
         final mockResolver = MockDidResolver(didDocument);
 
         await DidVerifier.create(
+          relationship: VerificationRelationship.assertionMethod,
           algorithm: SignatureScheme.ecdsa_secp256k1_sha256,
           kid: 'zQ3shZpqW9nCcCo9Lz74rG4vYXra1fVDYCzyomC2zNZhaDa7R',
           issuerDid: didKey,
@@ -157,6 +162,7 @@ void main() {
         'should work without didResolver parameter (default behavior)',
         () async {
           final verifier = await DidVerifier.create(
+            relationship: VerificationRelationship.assertionMethod,
             algorithm: SignatureScheme.ed25519,
             kid: kid,
             issuerDid: didKey,
@@ -172,6 +178,7 @@ void main() {
 
         expect(
           () async => await DidVerifier.create(
+            relationship: VerificationRelationship.assertionMethod,
             algorithm: SignatureScheme.ed25519,
             issuerDid: didKey,
             didResolver: failingResolver,
@@ -186,11 +193,13 @@ void main() {
       final fullyQualifiedKid = '$didKey#$kid';
 
       final verifierFragment = await DidVerifier.create(
+        relationship: VerificationRelationship.assertionMethod,
         algorithm: SignatureScheme.ed25519,
         kid: fragmentKid,
         issuerDid: didKey,
       );
       final verifierQualified = await DidVerifier.create(
+        relationship: VerificationRelationship.assertionMethod,
         algorithm: SignatureScheme.ed25519,
         kid: fullyQualifiedKid,
         issuerDid: didKey,
@@ -200,6 +209,92 @@ void main() {
       expect(verifierQualified.isAllowedAlgorithm('EdDSA'), isTrue);
       expect(verifierFragment.isAllowedAlgorithm('Ed25519'), isTrue);
       expect(verifierQualified.isAllowedAlgorithm('Ed25519'), isTrue);
+    });
+  });
+
+  group('DidVerifier verification method ids', () {
+    const did = 'did:web:issuer.example.com';
+    const otherDid = 'did:web:other.example.com';
+
+    final keyA = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 5));
+    final keyB = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 6));
+
+    EmbeddedVerificationMethod method(String id, Ed25519KeyPair keyPair) =>
+        VerificationMethodMultibase(
+          id: id,
+          type: 'Multikey',
+          controller: did,
+          publicKeyMultibase: toMultiBase(
+            toMultikey(keyPair.publicKey.bytes, KeyType.ed25519),
+          ),
+        );
+
+    test('resolves a relative id against the document id', () async {
+      final relative = method('#key-1', keyA);
+      final document = DidDocument.create(
+        id: did,
+        verificationMethod: [relative],
+        assertionMethod: [relative],
+      );
+
+      final verifier = await DidVerifier.create(
+        algorithm: SignatureScheme.ed25519,
+        issuerDid: did,
+        kid: '$did#key-1',
+        didResolver: MockDidResolver(document),
+        relationship: VerificationRelationship.assertionMethod,
+      );
+      expect(verifier, isNotNull);
+    });
+
+    test('does not match a key of another DID by its fragment', () async {
+      final document = DidDocument.create(
+        id: did,
+        verificationMethod: [method('$did#key-1', keyA)],
+      );
+
+      await expectLater(
+        DidVerifier.create(
+          relationship: VerificationRelationship.assertionMethod,
+          algorithm: SignatureScheme.ed25519,
+          issuerDid: did,
+          kid: '$otherDid#key-1',
+          didResolver: MockDidResolver(document),
+        ),
+        throwsA(
+          isA<SsiException>().having(
+            (e) => e.code,
+            'code',
+            SsiExceptionType.invalidDidDocument.code,
+          ),
+        ),
+      );
+    });
+
+    test('does not take a relationship entry of another DID with the same '
+        'fragment', () async {
+      final document = DidDocument.create(
+        id: did,
+        verificationMethod: [method('$did#key-1', keyA)],
+        assertionMethod: [method('$otherDid#key-1', keyB)],
+      );
+
+      await expectLater(
+        DidVerifier.create(
+          algorithm: SignatureScheme.ed25519,
+          issuerDid: did,
+          kid: '$did#key-1',
+          didResolver: MockDidResolver(document),
+          relationship: VerificationRelationship.assertionMethod,
+        ),
+        throwsA(
+          isA<SsiException>().having(
+            (e) => e.message,
+            'message',
+            contains('not authorized for assertionMethod'),
+          ),
+        ),
+      );
     });
   });
 }

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:json_ld_processor/json_ld_processor.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_verifier.dart';
 import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
@@ -28,12 +29,15 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   BaseJcsVerifier({
     required String verifierDid,
     DateTime Function()? getNow,
     super.domain,
     super.challenge,
     super.didResolver,
+    required super.verifiesPresentation,
     DocumentLoader? customDocumentLoader,
   }) : super(
          issuerDid: verifierDid,
@@ -72,8 +76,9 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
     String proofValue,
     String issuerDid,
     Uri verificationMethod,
-    Uint8List hash,
-  ) async {
+    Uint8List hash, {
+    required VerificationRelationship relationship,
+  }) async {
     // Decode JCS signature
     final signature = JcsUtils.decodeJcsSignature(
       proofValue,
@@ -89,6 +94,7 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
       kid: verificationMethod.toString(),
       issuerDid: issuerDid,
       didResolver: didResolver,
+      relationship: relationship,
     );
     return verifier.verify(hash, signature);
   }

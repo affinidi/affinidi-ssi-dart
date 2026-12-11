@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:json_ld_processor/json_ld_processor.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_signer.dart';
 import '../../exceptions/json_ld_exception.dart';
 import '../../util/base64_util.dart';
@@ -647,6 +648,8 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   Secp256k1Signature2019Verifier({
     required super.issuerDid,
     super.getNow,
@@ -654,6 +657,7 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    required super.verifiesPresentation,
   });
 
   @override
@@ -680,14 +684,16 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
     String proofValue,
     String issuerDid,
     Uri verificationMethod,
-    Uint8List hash,
-  ) async {
+    Uint8List hash, {
+    required VerificationRelationship relationship,
+  }) async {
     return verifyJws(
       proofValue,
       issuerDid,
       verificationMethod,
       hash,
       didResolver: didResolver,
+      relationship: relationship,
     );
   }
 }

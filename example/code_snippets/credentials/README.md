@@ -95,8 +95,11 @@ proofGenerator: proofGenerator
 
 ```dart
 
-final proofVerifier =
-Secp256k1Signature2019Verifier(issuerDid: signer.did);
+final proofVerifier = Secp256k1Signature2019Verifier(
+  issuerDid: signer.did,
+  // A credential, not a presentation: only assertionMethod keys may sign.
+  verifiesPresentation: false,
+);
 
 final verificationResult =
     await

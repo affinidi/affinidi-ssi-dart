@@ -63,6 +63,7 @@ void main() async {
           );
 
           final proofVerifier = DataIntegrityEcdsaRdfcVerifier(
+            verifiesPresentation: false,
             issuerDid: signer.did,
           );
 
@@ -137,6 +138,7 @@ void main() async {
             credential['proof']['nonce'] = 'tampered-nonce-value';
 
             final proofVerifier = DataIntegrityEcdsaRdfcVerifier(
+              verifiesPresentation: false,
               issuerDid: signer.did,
             );
 
@@ -186,6 +188,7 @@ void main() async {
             );
 
             final proofVerifier = DataIntegrityEcdsaRdfcVerifier(
+              verifiesPresentation: false,
               issuerDid: signer.did,
             );
             final verificationResult = await proofVerifier.verify(
@@ -369,6 +372,7 @@ void main() async {
         );
 
         final proofVerifier = DataIntegrityEcdsaJcsVerifier(
+          verifiesPresentation: false,
           verifierDid: signer.did,
         );
 
@@ -429,6 +433,7 @@ void main() async {
         );
 
         final proofVerifier = DataIntegrityEcdsaJcsVerifier(
+          verifiesPresentation: false,
           verifierDid: p384Signer.did,
         );
 
@@ -480,6 +485,7 @@ void main() async {
         );
 
         final proofVerifier = DataIntegrityEcdsaJcsVerifier(
+          verifiesPresentation: false,
           verifierDid: signer.did,
         );
         final verificationResult = await proofVerifier.verify(
@@ -522,6 +528,7 @@ void main() async {
       expect(proof.containsKey('@context'), true);
 
       final proofVerifier = DataIntegrityEcdsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: signer.did,
       );
       final verificationResult = await proofVerifier.verify(credentialJson);
@@ -642,6 +649,7 @@ void main() async {
       // Verify the credential with custom DID resolver
       final didResolver = _TestDidResolver(didDocument);
       final verifier = DataIntegrityEcdsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: did,
         didResolver: didResolver,
       );
@@ -713,6 +721,7 @@ void main() async {
       // Verify the credential with custom DID resolver
       final didResolver = _TestDidResolver(didDocument);
       final verifier = DataIntegrityEcdsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: did,
         didResolver: didResolver,
       );

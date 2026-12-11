@@ -327,6 +327,7 @@ void main() {
 
           // Create a verifier with wrong expected proof type
           final proofVerifier = DataIntegrityEddsaRdfcVerifier(
+            verifiesPresentation: false,
             issuerDid: signer.did,
           );
 
@@ -366,7 +367,10 @@ void main() {
           },
         };
 
-        final verifier = DataIntegrityEcdsaRdfcVerifier(issuerDid: signer.did);
+        final verifier = DataIntegrityEcdsaRdfcVerifier(
+          verifiesPresentation: false,
+          issuerDid: signer.did,
+        );
 
         final result = await verifier.verify(credentialWithEmptyType);
 
@@ -401,6 +405,7 @@ void main() {
         };
 
         final verifier = Secp256k1Signature2019Verifier(
+          verifiesPresentation: false,
           issuerDid: secp256k1Signer.did,
         );
 

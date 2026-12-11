@@ -30,7 +30,10 @@ void main() {
       final issuerDid = json['issuer'] as String;
 
       // Create verifier
-      final verifier = DataIntegrityEcdsaJcsVerifier(verifierDid: issuerDid);
+      final verifier = DataIntegrityEcdsaJcsVerifier(
+        verifiesPresentation: false,
+        verifierDid: issuerDid,
+      );
 
       // Verify the credential
       final result = await verifier.verify(json);
@@ -61,7 +64,10 @@ void main() {
       final issuerDid = json['issuer'] as String;
 
       // Create verifier
-      final verifier = DataIntegrityEddsaJcsVerifier(verifierDid: issuerDid);
+      final verifier = DataIntegrityEddsaJcsVerifier(
+        verifiesPresentation: false,
+        verifierDid: issuerDid,
+      );
 
       // Verify the credential
       final result = await verifier.verify(json);
@@ -84,7 +90,10 @@ void main() {
       proof['proofValue'] = 'f${originalProofValue.substring(1)}';
 
       final issuerDid = json['issuer'] as String;
-      final verifier = DataIntegrityEcdsaJcsVerifier(verifierDid: issuerDid);
+      final verifier = DataIntegrityEcdsaJcsVerifier(
+        verifiesPresentation: false,
+        verifierDid: issuerDid,
+      );
 
       // Should throw SsiException for invalid encoding
       expect(() => verifier.verify(json), throwsA(isA<SsiException>()));
@@ -137,7 +146,10 @@ void main() {
       expect(proof.nonce, isNotNull);
 
       // Verify the credential
-      final verifier = DataIntegrityEddsaJcsVerifier(verifierDid: doc.id);
+      final verifier = DataIntegrityEddsaJcsVerifier(
+        verifiesPresentation: false,
+        verifierDid: doc.id,
+      );
       final result = await verifier.verify(credentialWithProof);
 
       expect(result.isValid, true);
@@ -179,6 +191,7 @@ void main() {
 
         final wrongIssuerDid = 'did:example:someone-else';
         final verifier = DataIntegrityEcdsaJcsVerifier(
+          verifiesPresentation: false,
           verifierDid: wrongIssuerDid,
         );
 

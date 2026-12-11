@@ -81,6 +81,7 @@ void main() {
       test('should return validation error when context loading fails', () async {
         // Create a verifier with a custom document loader that simulates network failure
         final verifier = Secp256k1Signature2019Verifier(
+          verifiesPresentation: false,
           issuerDid: 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK',
           customDocumentLoader: (Uri uri) async {
             // Simulate network failure for non-cached contexts
@@ -130,6 +131,7 @@ void main() {
 
       test('should return validation error for HTTP errors', () async {
         final verifier = Secp256k1Signature2019Verifier(
+          verifiesPresentation: false,
           issuerDid: 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK',
           customDocumentLoader: (Uri uri) async {
             // Simulate HTTP 404 for non-cached contexts
@@ -175,6 +177,7 @@ void main() {
 
       test('should return validation error for timeout', () async {
         final verifier = Secp256k1Signature2019Verifier(
+          verifiesPresentation: false,
           issuerDid: 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK',
           customDocumentLoader: (Uri uri) async {
             // Simulate timeout for non-cached contexts
@@ -220,6 +223,7 @@ void main() {
 
       test('should return validation error for invalid JSON response', () async {
         final verifier = Secp256k1Signature2019Verifier(
+          verifiesPresentation: false,
           issuerDid: 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK',
           customDocumentLoader: (Uri uri) async {
             // Simulate invalid JSON for non-cached contexts
@@ -267,6 +271,7 @@ void main() {
     group('Data Integrity Verifier - Network Error Handling', () {
       test('should return validation error when context loading fails', () async {
         final verifier = DataIntegrityEcdsaRdfcVerifier(
+          verifiesPresentation: false,
           issuerDid:
               'did:key:zDnaerx9CtfPJ7PZ4sL8SsSZfYmfB7FS6VTbNc3fHnEEVHg4X',
           customDocumentLoader: (Uri uri) async {
@@ -310,6 +315,7 @@ void main() {
 
       test('should handle timeout in Data Integrity verification', () async {
         final verifier = DataIntegrityEcdsaRdfcVerifier(
+          verifiesPresentation: false,
           issuerDid:
               'did:key:zDnaerx9CtfPJ7PZ4sL8SsSZfYmfB7FS6VTbNc3fHnEEVHg4X',
           customDocumentLoader: (Uri uri) async {
@@ -365,6 +371,7 @@ void main() {
         const failedUri = 'https://example.com/special-context.json';
 
         final verifier = Secp256k1Signature2019Verifier(
+          verifiesPresentation: false,
           issuerDid: 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK',
           customDocumentLoader: (Uri uri) async {
             if (uri.toString() == failedUri) {
@@ -411,6 +418,7 @@ void main() {
         const errorMessage = 'Connection timeout after 30 seconds';
 
         final verifier = Secp256k1Signature2019Verifier(
+          verifiesPresentation: false,
           issuerDid: 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK',
           customDocumentLoader: (Uri uri) async {
             throw const SocketException(errorMessage);

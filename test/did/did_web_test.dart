@@ -76,6 +76,7 @@ void main() {
       final mockResolver = MockDidResolver(mockDidDoc);
       final ed25519Vm = mockDidDoc.verificationMethod.first;
       final verifier = await DidVerifier.create(
+        relationship: VerificationRelationship.assertionMethod,
         algorithm: SignatureScheme.ed25519,
         kid: ed25519Vm.id,
         issuerDid: mockDidDoc.id,
@@ -113,7 +114,10 @@ void main() {
 
       final mockResolver = MockDidResolver(mockDidDoc);
       final vm = mockDidDoc.verificationMethod.first;
+      // This document lists no verification relationships; the test is
+      // about the signature check only.
       final verifier = await DidVerifier.create(
+        relationship: null,
         algorithm: SignatureScheme.ed25519,
         kid: vm.id,
         issuerDid: mockDidDoc.id,
@@ -165,6 +169,7 @@ void main() {
 
       void act() async {
         await DidVerifier.create(
+          relationship: VerificationRelationship.assertionMethod,
           algorithm: SignatureScheme.ecdsa_p256_sha256,
           kid: vm.id,
           issuerDid: mockDidDoc.id,

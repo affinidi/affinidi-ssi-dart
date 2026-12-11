@@ -75,6 +75,7 @@ void main() {
     // Verify the credential with custom DID resolver
     final didResolver = TestDidResolver(didDocument);
     final verifier = Secp256k1Signature2019Verifier(
+      verifiesPresentation: false,
       issuerDid: did,
       didResolver: didResolver,
     );

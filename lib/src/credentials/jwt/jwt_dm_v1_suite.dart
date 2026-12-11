@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_signer.dart';
 import '../../did/did_verifier.dart';
@@ -170,6 +171,8 @@ final class JwtDm1Suite
       kid: kid,
       issuerDid: signingKeyDid,
       didResolver: didResolver,
+      // Only a key the issuer lists for assertions may sign credentials.
+      relationship: VerificationRelationship.assertionMethod,
     );
 
     // Validate header JWK if present (defense-in-depth)

@@ -85,6 +85,7 @@ void main() async {
       expectConformingCreated(signed['proof'] as Map<String, dynamic>);
 
       final result = await DataIntegrityEddsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: edSigner.did,
       ).verify(signed);
       expect(result.isValid, true, reason: '${result.errors}');
@@ -100,6 +101,7 @@ void main() async {
       expectConformingCreated(signed['proof'] as Map<String, dynamic>);
 
       final result = await DataIntegrityEcdsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: p256Signer.did,
       ).verify(signed);
       expect(result.isValid, true, reason: '${result.errors}');
@@ -115,6 +117,7 @@ void main() async {
       expectConformingCreated(json['proof'] as Map<String, dynamic>);
 
       final result = await DataIntegrityEddsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: edSigner.did,
       ).verify(json);
       expect(result.isValid, true, reason: '${result.errors}');
@@ -130,6 +133,7 @@ void main() async {
       expectConformingCreated(json['proof'] as Map<String, dynamic>);
 
       final result = await DataIntegrityEcdsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: p256Signer.did,
       ).verify(json);
       expect(result.isValid, true, reason: '${result.errors}');
@@ -147,6 +151,7 @@ void main() async {
       expectConformingCreated(json['proof'] as Map<String, dynamic>);
 
       final result = await Secp256k1Signature2019Verifier(
+        verifiesPresentation: false,
         issuerDid: secp256k1Signer.did,
       ).verify(json);
       expect(result.isValid, true, reason: '${result.errors}');

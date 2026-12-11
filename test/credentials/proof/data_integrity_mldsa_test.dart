@@ -113,6 +113,7 @@ void main() {
 
       final resolver = _MockDidResolver(doc);
       final result = await verifyMldsa44DataIntegritySignature(
+        relationship: VerificationRelationship.assertionMethod,
         'z${String.fromCharCodes(List.filled(10, 65))}', // short garbage
         did,
         Uri.parse(vmId),
@@ -138,6 +139,7 @@ void main() {
       final badSig = Uint8List.fromList(goodSig)..fillRange(0, 10, 0);
 
       final result = await verifyMldsa44DataIntegritySignature(
+        relationship: VerificationRelationship.assertionMethod,
         toMultiBase(badSig, base: MultiBase.base64UrlNoPad),
         did,
         Uri.parse(vmId),
@@ -162,6 +164,7 @@ void main() {
       final sig = await kp.sign(hashData);
 
       final result = await verifyMldsa44DataIntegritySignature(
+        relationship: VerificationRelationship.assertionMethod,
         toMultiBase(sig, base: MultiBase.base64UrlNoPad),
         did,
         Uri.parse(vmId),
@@ -237,6 +240,7 @@ void main() {
       );
 
       final verifier = DataIntegrityMldsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: signer.did,
         didResolver: resolver,
       );
@@ -262,6 +266,7 @@ void main() {
       json['proof'] = proof;
 
       final verifier = DataIntegrityMldsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: signer.did,
         didResolver: resolver,
       );
@@ -278,6 +283,7 @@ void main() {
       );
 
       final rdfcVerifier = DataIntegrityMldsaRdfcVerifier(
+        verifiesPresentation: false,
         issuerDid: signer.did,
         didResolver: resolver,
       );
@@ -323,6 +329,7 @@ void main() {
       );
 
       final verifier = DataIntegrityMldsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: signer.did,
         didResolver: resolver,
       );
@@ -347,6 +354,7 @@ void main() {
       json['proof'] = proof;
 
       final verifier = DataIntegrityMldsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: signer.did,
         didResolver: resolver,
       );
@@ -363,6 +371,7 @@ void main() {
       );
 
       final jcsVerifier = DataIntegrityMldsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: signer.did,
         didResolver: resolver,
       );
@@ -380,6 +389,7 @@ void main() {
 
       // Wrap in a custom suite that uses the mock resolver.
       final verifier = DataIntegrityMldsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: signer.did,
         didResolver: resolver,
       );
@@ -424,6 +434,7 @@ void main() {
 
       // An ML-DSA-44 JCS verifier must reject this.
       final mldsaVerifier = DataIntegrityMldsaJcsVerifier(
+        verifiesPresentation: false,
         verifierDid: edSigner.did,
         didResolver: resolver, // resolver returns ML-DSA doc — mismatch is fine
       );

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:json_ld_processor/json_ld_processor.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_signer.dart';
 import '../../did/public_key_utils.dart';
 import '../../exceptions/ssi_exception.dart';
@@ -133,6 +134,8 @@ class DataIntegrityRdfcEddsaVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   DataIntegrityRdfcEddsaVerifier({
     required super.issuerDid,
     super.getNow,
@@ -140,6 +143,7 @@ class DataIntegrityRdfcEddsaVerifier extends BaseDataIntegrityVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    required super.verifiesPresentation,
   });
 
   @override
@@ -169,8 +173,9 @@ class DataIntegrityRdfcEddsaVerifier extends BaseDataIntegrityVerifier {
     String proofValue,
     String issuerDid,
     Uri verificationMethod,
-    Uint8List hash,
-  ) async {
+    Uint8List hash, {
+    required VerificationRelationship relationship,
+  }) async {
     return verifyDataIntegritySignature(
       proofValue,
       issuerDid,
@@ -178,6 +183,7 @@ class DataIntegrityRdfcEddsaVerifier extends BaseDataIntegrityVerifier {
       hash,
       _eddsaCryptosuite,
       didResolver: didResolver,
+      relationship: relationship,
     );
   }
 }
@@ -194,6 +200,8 @@ class DataIntegrityEddsaRdfcVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   DataIntegrityEddsaRdfcVerifier({
     required super.issuerDid,
     super.getNow,
@@ -201,6 +209,7 @@ class DataIntegrityEddsaRdfcVerifier extends BaseDataIntegrityVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    required super.verifiesPresentation,
   });
 
   @override
@@ -230,8 +239,9 @@ class DataIntegrityEddsaRdfcVerifier extends BaseDataIntegrityVerifier {
     String proofValue,
     String issuerDid,
     Uri verificationMethod,
-    Uint8List hash,
-  ) async {
+    Uint8List hash, {
+    required VerificationRelationship relationship,
+  }) async {
     return verifyDataIntegritySignature(
       proofValue,
       issuerDid,
@@ -239,6 +249,7 @@ class DataIntegrityEddsaRdfcVerifier extends BaseDataIntegrityVerifier {
       hash,
       _eddsaCryptosuite,
       didResolver: didResolver,
+      relationship: relationship,
     );
   }
 }
@@ -295,6 +306,8 @@ class DataIntegrityEddsaJcsVerifier extends BaseJcsVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
+  /// [verifiesPresentation]: Whether a presentation is verified, which
+  /// decides the accepted proof purpose.
   DataIntegrityEddsaJcsVerifier({
     required super.verifierDid,
     super.getNow,
@@ -302,6 +315,7 @@ class DataIntegrityEddsaJcsVerifier extends BaseJcsVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    required super.verifiesPresentation,
   });
 
   @override

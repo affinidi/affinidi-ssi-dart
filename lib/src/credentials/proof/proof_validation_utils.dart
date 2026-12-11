@@ -1,3 +1,6 @@
+import '../../did/did_manager/verification_relationship.dart';
+import '../../exceptions/ssi_exception.dart';
+import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../proof/proof_purpose.dart';
 
@@ -71,30 +74,109 @@ class ProofValidationUtils {
     return validateProofTypeMatch(proofType, expectedProofType);
   }
 
-  /// Validates that the proof purpose matches the expected purpose based on document type.
+  /// Decides which verification relationship the key behind [proof] must
+  /// hold, from the proof purpose it claims.
   ///
-  /// Parameters:
-  /// - [proofPurpose]: The proof purpose value to validate (should be a String)
-  /// - [docType]: The type of the document containing the proof (can be String or List)
+  /// A credential accepts `assertionMethod`. A presentation accepts
+  /// `authentication` or `assertionMethod`, because the proof generator signs
+  /// with `assertionMethod` by default. The key must then be listed under the
+  /// relationship matching the claimed purpose.
   ///
-  /// Returns:
-  /// - [VerificationResult.ok()] if the proof purpose matches the expected purpose
-  /// - [VerificationResult.invalid()] with error message if the proof purpose does not match
-  static VerificationResult validateProofPurpose(
-    String proofPurpose,
-    dynamic docType,
-  ) {
-    final expectedProofPurpose =
-        (docType is List && docType.contains('VerifiablePresentation') ||
-            docType is String && docType == 'VerifiablePresentation')
-        ? ProofPurpose.authentication.value
-        : ProofPurpose.assertionMethod.value;
-
-    if (proofPurpose != expectedProofPurpose) {
-      return VerificationResult.invalid(
-        errors: ['invalid proof purpose, expected $expectedProofPurpose'],
+  /// Whether [document] is checked as a presentation comes from
+  /// [verifiesPresentation], set by the caller. The document's own `type` is
+  /// written by the signer, so it only has to agree: a type naming both a
+  /// credential and a presentation is refused, and so is a type naming the
+  /// other kind.
+  ///
+  /// Returns the relationship, or `null` with an invalid [VerificationResult]
+  /// saying why the proof is refused.
+  static ({VerificationRelationship? relationship, VerificationResult result})
+  relationshipForProofPurpose(
+    Map<String, dynamic> document,
+    Map<String, dynamic> proof, {
+    required bool verifiesPresentation,
+  }) {
+    final isPresentation = _documentIsPresentation(
+      document,
+      verifiesPresentation,
+    );
+    if (isPresentation == null) {
+      return (
+        relationship: null,
+        result: VerificationResult.invalid(
+          errors: [
+            'document type does not match the kind of document being verified',
+          ],
+        ),
       );
     }
+
+    final acceptedPurposes = isPresentation
+        ? const [ProofPurpose.authentication, ProofPurpose.assertionMethod]
+        : const [ProofPurpose.assertionMethod];
+    final claimedPurpose = proof['proofPurpose'];
+    for (final accepted in acceptedPurposes) {
+      if (claimedPurpose == accepted.value) {
+        return (
+          relationship: accepted == ProofPurpose.authentication
+              ? VerificationRelationship.authentication
+              : VerificationRelationship.assertionMethod,
+          result: VerificationResult.ok(),
+        );
+      }
+    }
+    return (
+      relationship: null,
+      result: VerificationResult.invalid(
+        errors: [
+          'invalid proof purpose, expected '
+              '${acceptedPurposes.map((purpose) => purpose.value).join(' or ')}',
+        ],
+      ),
+    );
+  }
+
+  /// Runs [verifySignature] and turns its outcome into a
+  /// [VerificationResult].
+  ///
+  /// A key that is missing from the DID document, or not listed under the
+  /// relationship the proof purpose requires, is reported by the DID
+  /// verifier as an [SsiException] with code
+  /// [SsiExceptionType.invalidDidDocument]; that makes the proof invalid.
+  /// Any other exception, such as a DID resolution failure, is rethrown so
+  /// the caller can tell an outage from a forged proof.
+  static Future<VerificationResult> signatureResult(
+    Future<bool> Function() verifySignature,
+  ) async {
+    final bool isValid;
+    try {
+      isValid = await verifySignature();
+    } on SsiException catch (e) {
+      if (e.code != SsiExceptionType.invalidDidDocument.code) rethrow;
+      return VerificationResult.invalid(errors: [e.message]);
+    }
+    if (!isValid) {
+      return VerificationResult.invalid(errors: ['signature invalid']);
+    }
     return VerificationResult.ok();
+  }
+
+  /// [verifiesPresentation] when [document]'s `type` agrees with it, or
+  /// `null` when the type names the other kind or both kinds.
+  static bool? _documentIsPresentation(
+    Map<String, dynamic> document,
+    bool verifiesPresentation,
+  ) {
+    final type = document['type'];
+    final types = type is List
+        ? type
+        : type is String
+        ? [type]
+        : const <Object?>[];
+    final namesPresentation = types.contains('VerifiablePresentation');
+    final namesCredential = types.contains('VerifiableCredential');
+    if (namesPresentation && namesCredential) return null;
+    if (verifiesPresentation ? namesCredential : namesPresentation) return null;
+    return verifiesPresentation;
   }
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:json_ld_processor/json_ld_processor.dart';
 import 'package:pointycastle/api.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
 import '../../exceptions/json_ld_exception.dart';
@@ -33,6 +34,16 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   /// Optional custom DID resolver for offline/test verification.
   final DidResolver? didResolver;
 
+  /// Whether this verifier checks a presentation (`true`) or anything else,
+  /// such as a credential or a DID log entry (`false`). It decides the
+  /// accepted proof purposes: a presentation accepts `authentication` or
+  /// `assertionMethod` keys, anything else only `assertionMethod` keys.
+  ///
+  /// It is set by the caller, not read from the document, because the
+  /// signer writes the document's `type`. A document whose `type` names the
+  /// other kind is refused.
+  final bool verifiesPresentation;
+
   /// Creates a new BaseSecp256k1Verifier.
   BaseSecp256k1Verifier({
     required this.issuerDid,
@@ -40,6 +51,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
     this.domain,
     this.challenge,
     this.didResolver,
+    required this.verifiesPresentation,
     super.customDocumentLoader,
   });
 
@@ -66,10 +78,13 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         return validationResult;
       }
 
-      final proofPurposeValidation = _validateProofPurpose(document, proof);
-      if (!proofPurposeValidation.isValid) {
-        return proofPurposeValidation;
-      }
+      final purposeCheck = ProofValidationUtils.relationshipForProofPurpose(
+        document,
+        proof,
+        verifiesPresentation: verifiesPresentation,
+      );
+      final relationship = purposeCheck.relationship;
+      if (relationship == null) return purposeCheck.result;
 
       final expiryResult = _validateExpiry(proof, getNow());
       if (!expiryResult.isValid) {
@@ -82,6 +97,13 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       } catch (e) {
         return VerificationResult.invalid(
           errors: ['invalid or missing proof.verificationMethod'],
+        );
+      }
+
+      final vmDid = verificationMethod.toString().split('#').first;
+      if (vmDid != issuerDid) {
+        return VerificationResult.invalid(
+          errors: ['issuer DID does not match proof.verificationMethod DID'],
         );
       }
 
@@ -122,18 +144,15 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         rethrow;
       }
 
-      final isValid = await verifySignature(
-        originalProofValue as String,
-        issuerDid,
-        verificationMethod,
-        hash,
+      return await ProofValidationUtils.signatureResult(
+        () => verifySignature(
+          originalProofValue as String,
+          issuerDid,
+          verificationMethod,
+          hash,
+          relationship: relationship,
+        ),
       );
-
-      if (!isValid) {
-        return VerificationResult.invalid(errors: ['signature invalid']);
-      }
-
-      return VerificationResult.ok();
     } on JsonLdException catch (e) {
       return VerificationResult.invalid(
         errors: [
@@ -155,12 +174,17 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   );
 
   /// Verifies the signature against the computed hash.
+  ///
+  /// The key named by [verificationMethod] must be listed under
+  /// [relationship] in the issuer's DID document; [verify] passes the
+  /// relationship that matches the proof purpose.
   Future<bool> verifySignature(
     String proofValue,
     String issuerDid,
     Uri verificationMethod,
-    Uint8List hash,
-  );
+    Uint8List hash, {
+    required VerificationRelationship relationship,
+  });
 
   VerificationResult _validateProofStructure(dynamic proof) {
     if (proof == null || proof is! Map<String, dynamic>) {
@@ -170,18 +194,6 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
     return ProofValidationUtils.validateProofTypeStructure(
       proof,
       expectedProofType,
-    );
-  }
-
-  VerificationResult _validateProofPurpose(
-    Map<String, dynamic> document,
-    Map<String, dynamic> proof,
-  ) {
-    final actualProofPurpose = proof['proofPurpose'];
-    final docType = document['type'];
-    return ProofValidationUtils.validateProofPurpose(
-      actualProofPurpose,
-      docType,
     );
   }
 
@@ -246,6 +258,7 @@ Future<bool> verifyJws(
   Uint8List
   payloadToSign, { // canonicalized UTF-8 bytes of the JSON-LD document
   DidResolver? didResolver,
+  required VerificationRelationship? relationship,
 }) async {
   // 1) Parse JWS compact or RFC7797 detached (header..signature)
   String encodedHeader;
@@ -372,6 +385,7 @@ Future<bool> verifyJws(
     kid: verificationMethod.toString(),
     issuerDid: issuerDid,
     didResolver: didResolver,
+    relationship: relationship,
   );
 
   // 9) Verify: try as-is first (works for raw P1363 format)

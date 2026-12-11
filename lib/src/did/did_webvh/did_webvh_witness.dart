@@ -299,7 +299,12 @@ class DidWebVhWitnessVerifier {
       };
 
       // Verify signature using witness DID
-      final verifier = DataIntegrityEddsaJcsVerifier(verifierDid: witnessDid);
+      // A witness proof is not a presentation: it must be an
+      // assertionMethod proof by the witness key.
+      final verifier = DataIntegrityEddsaJcsVerifier(
+        verifierDid: witnessDid,
+        verifiesPresentation: false,
+      );
 
       final result = await verifier.verify(documentToVerify);
       return result.isValid;

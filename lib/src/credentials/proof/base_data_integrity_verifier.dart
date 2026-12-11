@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:json_ld_processor/json_ld_processor.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
 import '../../did/public_key_utils.dart';
@@ -33,6 +34,16 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   /// Optional custom DID resolver for offline/test verification.
   final DidResolver? didResolver;
 
+  /// Whether this verifier checks a presentation (`true`) or anything else,
+  /// such as a credential or a DID log entry (`false`). It decides the
+  /// accepted proof purposes: a presentation accepts `authentication` or
+  /// `assertionMethod` keys, anything else only `assertionMethod` keys.
+  ///
+  /// It is set by the caller, not read from the document, because the
+  /// signer writes the document's `type`. A document whose `type` names the
+  /// other kind is refused.
+  final bool verifiesPresentation;
+
   /// Creates a new BaseDataIntegrityVerifier.
   BaseDataIntegrityVerifier({
     required this.issuerDid,
@@ -40,6 +51,7 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
     this.domain,
     this.challenge,
     this.didResolver,
+    required this.verifiesPresentation,
     super.customDocumentLoader,
   });
 
@@ -68,6 +80,14 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       if (!validationResult.isValid) {
         return validationResult;
       }
+
+      final purposeCheck = ProofValidationUtils.relationshipForProofPurpose(
+        document,
+        proof,
+        verifiesPresentation: verifiesPresentation,
+      );
+      final relationship = purposeCheck.relationship;
+      if (relationship == null) return purposeCheck.result;
 
       final expiryResult = _validateExpiry(proof, getNow());
       if (!expiryResult.isValid) {
@@ -141,18 +161,15 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
         rethrow;
       }
 
-      final isValid = await verifySignature(
-        originalProofValue as String,
-        issuerDid,
-        verificationMethod,
-        hash,
+      return await ProofValidationUtils.signatureResult(
+        () => verifySignature(
+          originalProofValue as String,
+          issuerDid,
+          verificationMethod,
+          hash,
+          relationship: relationship,
+        ),
       );
-
-      if (!isValid) {
-        return VerificationResult.invalid(errors: ['signature invalid']);
-      }
-
-      return VerificationResult.ok();
     } on JsonLdException catch (e) {
       return VerificationResult.invalid(
         errors: [
@@ -174,12 +191,17 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   );
 
   /// Verifies the signature against the computed hash.
+  ///
+  /// The key named by [verificationMethod] must be listed under
+  /// [relationship] in the issuer's DID document; [verify] passes the
+  /// relationship that matches the proof purpose.
   Future<bool> verifySignature(
     String proofValue,
     String issuerDid,
     Uri verificationMethod,
-    Uint8List hash,
-  );
+    Uint8List hash, {
+    required VerificationRelationship relationship,
+  });
 
   VerificationResult _validateProofStructure(dynamic proof) {
     if (proof == null || proof is! Map<String, dynamic>) {
@@ -289,6 +311,7 @@ Future<bool> verifyDataIntegritySignature(
   Uint8List hash,
   String cryptosuite, {
   DidResolver? didResolver,
+  required VerificationRelationship? relationship,
 }) async {
   final signature = multiBaseToUint8List(proofValue);
 
@@ -310,6 +333,7 @@ Future<bool> verifyDataIntegritySignature(
     kid: verificationMethod.toString(),
     issuerDid: issuerDid,
     didResolver: didResolver,
+    relationship: relationship,
   );
   return verifier.verify(hash, signature);
 }
