@@ -15,6 +15,7 @@ import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import 'embedded_proof_suite.dart';
 import 'proof_validation_utils.dart';
+import 'remote_context_loader.dart';
 
 /// Base class for Data Integrity proof verifiers.
 abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
@@ -332,7 +333,7 @@ LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
       }
 
       try {
-        return await loadDocument(url, options);
+        return await loadRemoteContext(url, options);
       } on ClientException catch (e) {
         throw RemoteContextLoadException(
           uri: url,

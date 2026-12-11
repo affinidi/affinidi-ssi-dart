@@ -13,6 +13,7 @@ import '../../types.dart';
 import '../../util/base64_util.dart';
 import 'embedded_proof_suite.dart';
 import 'proof_validation_utils.dart';
+import 'remote_context_loader.dart';
 
 /// Base class for SECP256K1 signature verifiers.
 abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
@@ -508,7 +509,7 @@ LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
         return Future.value(RemoteDocument(document: custom));
       }
 
-      return loadDocument(url, options);
+      return loadRemoteContext(url, options);
     };
 
 final _documentCache = <Uri, RemoteDocument>{

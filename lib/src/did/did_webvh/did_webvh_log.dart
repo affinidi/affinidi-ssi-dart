@@ -6,53 +6,58 @@ import 'package:http/http.dart' as http;
 
 import '../../../ssi.dart';
 import '../../digest_utils.dart';
+import '../../util/http/remote_fetch.dart';
 import 'did_webvh_timestamp.dart';
+
+/// Default cap on a downloaded did:webvh log or witness file.
+const int defaultMaxWebVhDocumentBytes = 16 * 1024 * 1024;
 
 /// Downloads a document from the specified URL and returns the response body.
 ///
 /// Performs an HTTP GET request with appropriate headers for JSON content
 /// and returns the raw response body as a string.
 ///
+/// Only `https` URLs to public hosts are fetched. Redirects are followed at
+/// most three times and each target is checked the same way, and the body
+/// may be at most [maxBytes] long.
+///
 /// Parameters:
 /// - [url]: The URI to fetch the document from
-/// - [client]: Optional HTTP client for connection reuse or testing
+/// - [client]: Optional HTTP client for connection reuse or testing. A
+///   caller-provided client is responsible for its own name resolution and
+///   connection policy; without one, host names that resolve to non-public
+///   addresses are refused on `dart:io`.
 /// - [timeout]: Request timeout duration (default: 30 seconds)
+/// - [maxBytes]: Largest accepted response body (default: 16 MiB)
 ///
 /// Returns the response body as a string.
 ///
 /// Throws [SsiException] if:
+/// - The URL is not https or names a non-public host
 /// - The response status code is not 2xx
+/// - The response body is larger than [maxBytes]
 /// - A network error, timeout, or other HTTP error occurs
 Future<String> downloadDocument(
   Uri url, {
   http.Client? client,
   Duration timeout = const Duration(seconds: 30),
+  int maxBytes = defaultMaxWebVhDocumentBytes,
 }) async {
-  final ownsClient = client == null;
-  final httpClient = client ?? http.Client();
-  try {
-    final response = await httpClient
-        .get(url, headers: {'Accept': 'application/json, application/jsonl'})
-        .timeout(timeout);
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return response.body;
-    }
-    throw SsiException(
-      message: 'HTTP ${response.statusCode} error fetching $url',
-      code: SsiExceptionType.invalidDidWebVh.code,
-    );
-  } on SsiException {
-    rethrow;
-  } catch (e) {
-    throw SsiException(
-      message: 'Failed to fetch $url: $e',
-      code: SsiExceptionType.invalidDidWebVh.code,
-    );
-  } finally {
-    if (ownsClient) {
-      httpClient.close();
-    }
+  final response = await fetchRemote(
+    url,
+    client: client,
+    headers: {'Accept': 'application/json, application/jsonl'},
+    timeout: timeout,
+    maxBytes: maxBytes,
+    errorCode: SsiExceptionType.invalidDidWebVh.code,
+  );
+  if (response.isSuccess) {
+    return response.body;
   }
+  throw SsiException(
+    message: 'HTTP ${response.statusCode} error fetching $url',
+    code: SsiExceptionType.invalidDidWebVh.code,
+  );
 }
 
 final _webVhDateFormat = DidWebVhTimestamp();
