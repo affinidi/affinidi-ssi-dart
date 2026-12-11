@@ -127,12 +127,18 @@ bool verifyEd25519Signature(
 }
 
 bool _isSmallOrderPoint(Uint8List point) {
+  // Compare without the sign bit (top bit of the last byte), as libsodium
+  // does: a small-order y-coordinate is small order whatever the sign bit
+  // says, so the identity with the sign bit set (0x01 00 .. 00 80) is
+  // rejected too.
   var matchingCandidates = 0;
+  final last = ed.VerifyKey.keyLength - 1;
   for (final candidate in _smallOrderPoints) {
     var difference = 0;
-    for (var index = 0; index < ed.VerifyKey.keyLength; index++) {
+    for (var index = 0; index < last; index++) {
       difference |= point[index] ^ candidate[index];
     }
+    difference |= (point[last] ^ candidate[last]) & 0x7f;
     matchingCandidates |= difference == 0 ? 1 : 0;
   }
   return matchingCandidates != 0;

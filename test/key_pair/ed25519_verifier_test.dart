@@ -48,6 +48,49 @@ void main() {
       }
     });
 
+    test(
+      'it rejects a forgery under the identity key with the sign bit set',
+      () {
+        // With A = identity, [S]B = R + [k]A holds for R = B and S = 1 for any
+        // message, so this "signature" would verify without any private key.
+        final identityWithSignBit = hexDecode(
+          '0100000000000000000000000000000000000000000000000000000000000080',
+        );
+        final basePoint = hexDecode(
+          '5866666666666666666666666666666666666666666666666666666666666666',
+        );
+        final forgedSignature = Uint8List.fromList([
+          ...basePoint,
+          1,
+          ...List.filled(31, 0),
+        ]);
+
+        expect(
+          verifyEd25519Signature(identityWithSignBit, data, forgedSignature),
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'it rejects small-order public keys with the sign bit flipped',
+      () async {
+        final keyPair = Ed25519KeyPair.fromSeed(seed);
+        final signature = await keyPair.sign(data);
+
+        for (final pointHex in smallOrderPointsHex) {
+          // Includes the identity with the sign bit set (01 00 .. 00 80).
+          final flipped = hexDecode(pointHex)..[31] ^= 0x80;
+          expect(
+            verifyEd25519Signature(flipped, data, signature),
+            isFalse,
+            reason:
+                'sign-flipped small-order key ${hexEncode(flipped)} was accepted',
+          );
+        }
+      },
+    );
+
     test('it rejects a small-order signature R component', () async {
       final keyPair = Ed25519KeyPair.fromSeed(seed);
       final signature = await keyPair.sign(data);
