@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:base_codecs/base_codecs.dart';
 
@@ -279,9 +280,18 @@ DidDocument _resolveDidPeer2(String did) {
 
 /// Builds a DID Document for ED25519 keys.
 DidDocument _buildEDDoc(List<String> context, String id, String keyPart) {
-  final x25519PubKey = ed25519PublicToX25519Public(
-    base58Bitcoin.decode(keyPart).sublist(2),
-  );
+  final Uint8List x25519PubKey;
+  try {
+    x25519PubKey = ed25519PublicToX25519Public(
+      base58Bitcoin.decode(keyPart).sublist(2),
+    );
+    // ignore: avoid_catching_errors
+  } on ArgumentError catch (error) {
+    throw SsiException(
+      message: 'Invalid Ed25519 key in $id: ${error.message}',
+      code: SsiExceptionType.invalidDidPeer.code,
+    );
+  }
   final x25519PubKeyMultiBase = toMultiBase(
     toMultikey(x25519PubKey, KeyType.x25519),
   );
