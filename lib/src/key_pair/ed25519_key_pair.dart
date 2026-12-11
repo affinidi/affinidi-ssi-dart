@@ -54,17 +54,40 @@ class Ed25519KeyPair extends KeyPair {
 
   /// Creates a [Ed25519KeyPair] instance from a private key.
   ///
-  /// [privateKeyBytes] - The private key as a [Uint8List].
+  /// [privateKeyBytes] - The private key: the 32-byte seed, or the 64-byte
+  /// seed followed by its public key.
   /// [id] - Optional identifier for the key pair. If not provided, a random ID is generated.
+  ///
+  /// Throws [ArgumentError] if [privateKeyBytes] has another length, or if a
+  /// 64-byte key holds a public key that does not belong to its seed.
   factory Ed25519KeyPair.fromPrivateKey(
     Uint8List privateKeyBytes, {
     String? id,
   }) {
+    if (privateKeyBytes.length != 32 && privateKeyBytes.length != 64) {
+      throw ArgumentError.value(
+        privateKeyBytes.length,
+        'privateKeyBytes',
+        'Ed25519 private key must be 32 or 64 bytes',
+      );
+    }
+    final signingKey = ed.SigningKey.fromSeed(privateKeyBytes.sublist(0, 32));
+    if (privateKeyBytes.length == 64) {
+      final embeddedPublicKey = privateKeyBytes.sublist(32);
+      final derivedPublicKey = signingKey.verifyKey.asTypedList;
+      var difference = 0;
+      for (var i = 0; i < 32; i++) {
+        difference |= embeddedPublicKey[i] ^ derivedPublicKey[i];
+      }
+      if (difference != 0) {
+        throw ArgumentError(
+          'Ed25519 private key holds a public key that does not match its seed',
+          'privateKeyBytes',
+        );
+      }
+    }
     final effectiveId = id ?? randomId();
-    return Ed25519KeyPair._(
-      ed.SigningKey.fromSeed(privateKeyBytes.sublist(0, 32)),
-      effectiveId,
-    );
+    return Ed25519KeyPair._(signingKey, effectiveId);
   }
 
   /// Retrieves the public key.
