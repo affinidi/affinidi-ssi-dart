@@ -8,10 +8,11 @@ import '../../did/did_verifier.dart';
 import '../../did/public_key_utils.dart';
 import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
-import '../../types.dart';
 import '../../util/base64_util.dart';
 import '../../util/jwt_util.dart';
+import '../../util/numeric_date.dart';
 import '../credentials.dart';
+import 'jws_algorithm.dart';
 
 part 'jwt_data_model_v1.dart';
 
@@ -96,6 +97,16 @@ final class JwtDm1Suite
     return JwtVcDataModelV1.fromJws(jws);
   }
 
+  /// Verifies the issuer signature and `exp` of [input].
+  ///
+  /// Returns `false` for any token that is malformed or refused: an
+  /// unsupported or missing `alg` (including `none` and symmetric
+  /// algorithms), a header `jwk` that is not the issuer's key, a signing key
+  /// the issuer does not list for assertions, or a bad signature.
+  ///
+  /// Throws [SsiException] when the issuer's DID document cannot be
+  /// resolved, for example because the did:web host times out, so a caller
+  /// can retry instead of treating an outage as a forged token.
   @override
   Future<bool> verifyIntegrity(
     JwtVcDataModelV1 input, {
@@ -104,19 +115,12 @@ final class JwtDm1Suite
   }) async {
     final segments = input.serialized.split('.');
 
-    if (segments.length != 3) {
-      throw SsiException(
-        message: 'Invalid JWT',
-        code: SsiExceptionType.invalidVC.code,
-      );
-    }
+    if (segments.length != 3) return false;
 
     var now = getNow();
     final exp = input.jws.payload['exp'];
     if (exp != null &&
-        now.isAfter(
-          DateTime.fromMillisecondsSinceEpoch((exp as int) * 1000, isUtc: true),
-        )) {
+        (!isNumericDate(exp) || now.isAfter(fromNumericDate(exp as num)))) {
       return false;
     }
 
@@ -124,9 +128,24 @@ final class JwtDm1Suite
     final encodedPayload = segments[1];
     final encodedSignature = segments[2];
 
-    final decodedHeader =
-        jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedHeader)))
-            as Map<String, dynamic>;
+    final Object? decodedHeader;
+    final Object? payload;
+    try {
+      decodedHeader = jsonDecode(
+        utf8.decode(base64UrlNoPadDecode(encodedHeader)),
+      );
+      // Decode the payload again instead of reading `input.jws.payload`:
+      // parsing overwrites `vc.issuer` with `iss`, so the parsed payload
+      // always shows the two agreeing. Only the raw token shows whether they
+      // differ.
+      payload = jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedPayload)));
+    } catch (_) {
+      return false;
+    }
+    if (decodedHeader is! Map<String, dynamic> ||
+        payload is! Map<String, dynamic>) {
+      return false;
+    }
 
     final toSign = ascii.encode('$encodedHeader.$encodedPayload');
 
@@ -139,12 +158,6 @@ final class JwtDm1Suite
     // One string, used both for the issuer comparison and for the resolver.
     final signingKeyDid = Uri.parse(kid).removeFragment().toString();
 
-    // Decode the payload again instead of reading `input.jws.payload`: parsing
-    // overwrites `vc.issuer` with `iss`, so the parsed payload always shows the
-    // two agreeing. Only the raw token shows whether they differ.
-    final payload =
-        jsonDecode(utf8.decode(base64UrlNoPadDecode(encodedPayload)))
-            as Map<String, dynamic>;
     // The object form of `iss` ({"id": ...}) is accepted because credentials
     // issued that way exist (see the Ed25519 fixture); anything else is not.
     final iss = payload['iss'];
@@ -161,32 +174,45 @@ final class JwtDm1Suite
       return false;
     }
 
-    //TODO(FTL-20735) add discovery
-    final algorithm = SignatureScheme.fromAlg(
-      input.jws.header['alg'] as String,
-    );
+    final alg = decodedHeader['alg'];
+    if (alg is! String) return false;
+    // `none`, symmetric and unknown algorithms have no scheme.
+    final algorithm = signatureSchemeForJwsAlg(alg);
+    if (algorithm == null) return false;
 
-    final verifier = await DidVerifier.create(
-      algorithm: algorithm,
-      kid: kid,
-      issuerDid: signingKeyDid,
-      didResolver: didResolver,
-      // Only a key the issuer lists for assertions may sign credentials.
-      relationship: VerificationRelationship.assertionMethod,
-    );
+    final DidVerifier verifier;
+    try {
+      verifier = await DidVerifier.create(
+        algorithm: algorithm,
+        kid: kid,
+        issuerDid: signingKeyDid,
+        didResolver: didResolver,
+        // Only a key the issuer lists for assertions may sign credentials.
+        relationship: VerificationRelationship.assertionMethod,
+      );
+    } on SsiException catch (e) {
+      // The key is not in the issuer's DID document, not listed for
+      // assertions, or does not match the algorithm. Other failures, such
+      // as a DID document that cannot be fetched, are rethrown so the
+      // caller can tell an outage from a forged token.
+      if (e.code != SsiExceptionType.invalidDidDocument.code) rethrow;
+      return false;
+    }
 
     // Validate header JWK if present (defense-in-depth)
     final headerJwk = decodedHeader['jwk'];
-    if (headerJwk != null) {
-      if (!areJwksEqual(headerJwk as Map<String, dynamic>, verifier.jwk)) {
-        throw SsiException(
-          message: 'Header JWK does not match the public key from DID document',
-          code: SsiExceptionType.invalidVC.code,
-        );
-      }
+    if (headerJwk != null &&
+        (headerJwk is! Map<String, dynamic> ||
+            !areJwksEqual(headerJwk, verifier.jwk))) {
+      return false;
     }
 
-    return verifier.verify(toSign, base64UrlNoPadDecode(encodedSignature));
+    try {
+      final signature = base64UrlNoPadDecode(encodedSignature);
+      return verifier.verify(toSign, signature);
+    } catch (_) {
+      return false;
+    }
   }
 
   static String? _issuerId(Object? issuer) => switch (issuer) {

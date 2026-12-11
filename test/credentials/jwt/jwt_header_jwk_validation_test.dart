@@ -95,19 +95,10 @@ void main() {
 
         final parsedCredential = UniversalParser.parse(jwtWithMismatchedJwk);
 
-        // Verify should throw an exception due to mismatched jwk
+        // Verify should return false due to mismatched jwk
         expect(
-          () async =>
-              await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
-          throwsA(
-            isA<SsiException>().having(
-              (e) => e.message,
-              'message',
-              contains(
-                'Header JWK does not match the public key from DID document',
-              ),
-            ),
-          ),
+          await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
+          isFalse,
         );
       },
     );
@@ -144,19 +135,10 @@ void main() {
 
         final parsedCredential = UniversalParser.parse(jwtWithMalformedJwk);
 
-        // Verify should throw an exception due to malformed jwk
+        // Verify should return false due to malformed jwk
         expect(
-          () async =>
-              await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
-          throwsA(
-            isA<SsiException>().having(
-              (e) => e.message,
-              'message',
-              contains(
-                'Header JWK does not match the public key from DID document',
-              ),
-            ),
-          ),
+          await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
+          isFalse,
         );
       },
     );
@@ -192,19 +174,10 @@ void main() {
 
         final parsedCredential = UniversalParser.parse(jwtWithDifferentCurve);
 
-        // Verify should throw an exception due to different curve
+        // Verify should return false due to different curve
         expect(
-          () async =>
-              await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
-          throwsA(
-            isA<SsiException>().having(
-              (e) => e.message,
-              'message',
-              contains(
-                'Header JWK does not match the public key from DID document',
-              ),
-            ),
-          ),
+          await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
+          isFalse,
         );
       },
     );
@@ -252,17 +225,8 @@ void main() {
 
         // Verify should fail because coordinates don't match
         expect(
-          () async =>
-              await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
-          throwsA(
-            isA<SsiException>().having(
-              (e) => e.message,
-              'message',
-              contains(
-                'Header JWK does not match the public key from DID document',
-              ),
-            ),
-          ),
+          await suite.verifyIntegrity(parsedCredential as JwtVcDataModelV1),
+          isFalse,
         );
       },
     );

@@ -104,9 +104,9 @@ void main() {
 
     test('is rejected when signed by an authentication-only key', () async {
       final vc = await issue(authKey, authVmId);
-      await expectLater(
-        JwtDm1Suite().verifyIntegrity(vc, didResolver: resolver),
-        throwsA(isA<SsiException>()),
+      expect(
+        await JwtDm1Suite().verifyIntegrity(vc, didResolver: resolver),
+        isFalse,
       );
     });
   });
