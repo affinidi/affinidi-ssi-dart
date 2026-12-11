@@ -68,15 +68,31 @@ class JwtVcDataModelV1 extends VcDataModelV1
   }
 
   /// Converts a JWT payload back into a VC JSON object.
+  ///
+  /// Throws [SsiException] if the `vc` claim is missing or not an object, or
+  /// if a `sub` claim is given while `credentialSubject` is not an object.
   static Map<String, dynamic> jwtToJson(Map<String, dynamic> payload) {
-    final json = payload['vc'] as Map<String, dynamic>;
+    final json = payload['vc'];
+    if (json is! Map<String, dynamic>) {
+      throw SsiException(
+        message: 'Invalid JWT claim `vc`: expected an object',
+        code: SsiExceptionType.invalidVC.code,
+      );
+    }
 
     _jwtToJsonDate(payload, 'exp', json, _VC1.expirationDate.key);
     _jwtToJsonDate(payload, 'nbf', json, _VC1.issuanceDate.key);
     _jwtToJsonDynamic(payload, 'iss', json, _VC1.issuer.key);
     if (payload.containsKey('sub')) {
-      (json[_VC1.credentialSubject.key] as Map<String, dynamic>)['id'] =
-          payload['sub'];
+      final credentialSubject = json[_VC1.credentialSubject.key];
+      if (credentialSubject is! Map<String, dynamic>) {
+        throw SsiException(
+          message:
+              'Invalid JWT claim `sub`: credentialSubject is not an object',
+          code: SsiExceptionType.invalidVC.code,
+        );
+      }
+      credentialSubject['id'] = payload['sub'];
     }
     _jwtToJsonDynamic(payload, 'jti', json, _VC1.id.key);
     return json;
@@ -99,12 +115,15 @@ class JwtVcDataModelV1 extends VcDataModelV1
     Map<String, dynamic> json,
     String jsonField,
   ) {
-    if (payload[payloadField] != null && payload[payloadField] is int) {
-      json[jsonField] = DateTime.fromMillisecondsSinceEpoch(
-        (payload[payloadField] as int) * 1000,
-        isUtc: true,
-      ).toIso8601String();
+    final value = payload[payloadField];
+    if (value == null) return;
+    if (!isNumericDate(value)) {
+      throw SsiException(
+        message: 'Invalid JWT claim `$payloadField`: expected a NumericDate',
+        code: SsiExceptionType.invalidVC.code,
+      );
     }
+    json[jsonField] = fromNumericDate(value as num).toIso8601String();
   }
 }
 
