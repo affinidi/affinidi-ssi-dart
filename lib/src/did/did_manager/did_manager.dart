@@ -84,14 +84,14 @@ abstract class DidManager {
         code: SsiExceptionType.other.code,
       );
     }
-    _cacheService.add(endpoint);
     await store.addServiceEndpoint(endpoint);
+    _cacheService.add(endpoint);
   }
 
   /// Removes a service endpoint from the DID document by its ID.
   Future<void> removeServiceEndpoint(String id) async {
-    _cacheService.removeWhere((se) => se.id == id);
     await store.removeServiceEndpoint(id);
+    _cacheService.removeWhere((se) => se.id == id);
   }
 
   /// The wallet instance for key operations.
@@ -384,8 +384,8 @@ abstract class DidManager {
     }
 
     if (!_cacheAuthentication.contains(verificationMethodId)) {
-      _cacheAuthentication.add(verificationMethodId);
       await store.addAuthentication(verificationMethodId);
+      _cacheAuthentication.add(verificationMethodId);
     }
   }
 
@@ -412,8 +412,8 @@ abstract class DidManager {
     }
 
     if (!_cacheKeyAgreement.contains(verificationMethodId)) {
-      _cacheKeyAgreement.add(verificationMethodId);
       await store.addKeyAgreement(verificationMethodId);
+      _cacheKeyAgreement.add(verificationMethodId);
     }
   }
 
@@ -440,8 +440,8 @@ abstract class DidManager {
     }
 
     if (!_cacheCapabilityInvocation.contains(verificationMethodId)) {
-      _cacheCapabilityInvocation.add(verificationMethodId);
       await store.addCapabilityInvocation(verificationMethodId);
+      _cacheCapabilityInvocation.add(verificationMethodId);
     }
   }
 
@@ -468,8 +468,8 @@ abstract class DidManager {
     }
 
     if (!_cacheCapabilityDelegation.contains(verificationMethodId)) {
-      _cacheCapabilityDelegation.add(verificationMethodId);
       await store.addCapabilityDelegation(verificationMethodId);
+      _cacheCapabilityDelegation.add(verificationMethodId);
     }
   }
 
@@ -496,8 +496,8 @@ abstract class DidManager {
     }
 
     if (!_cacheAssertionMethod.contains(verificationMethodId)) {
-      _cacheAssertionMethod.add(verificationMethodId);
       await store.addAssertionMethod(verificationMethodId);
+      _cacheAssertionMethod.add(verificationMethodId);
     }
   }
 
@@ -512,8 +512,9 @@ abstract class DidManager {
         code: SsiExceptionType.other.code,
       );
     }
-    if (_cacheAuthentication.remove(verificationMethodId)) {
+    if (_cacheAuthentication.contains(verificationMethodId)) {
       await store.removeAuthentication(verificationMethodId);
+      _cacheAuthentication.remove(verificationMethodId);
     }
   }
 
@@ -528,8 +529,9 @@ abstract class DidManager {
         code: SsiExceptionType.other.code,
       );
     }
-    if (_cacheKeyAgreement.remove(verificationMethodId)) {
+    if (_cacheKeyAgreement.contains(verificationMethodId)) {
       await store.removeKeyAgreement(verificationMethodId);
+      _cacheKeyAgreement.remove(verificationMethodId);
     }
   }
 
@@ -544,8 +546,9 @@ abstract class DidManager {
         code: SsiExceptionType.other.code,
       );
     }
-    if (_cacheCapabilityInvocation.remove(verificationMethodId)) {
+    if (_cacheCapabilityInvocation.contains(verificationMethodId)) {
       await store.removeCapabilityInvocation(verificationMethodId);
+      _cacheCapabilityInvocation.remove(verificationMethodId);
     }
   }
 
@@ -560,8 +563,9 @@ abstract class DidManager {
         code: SsiExceptionType.other.code,
       );
     }
-    if (_cacheCapabilityDelegation.remove(verificationMethodId)) {
+    if (_cacheCapabilityDelegation.contains(verificationMethodId)) {
       await store.removeCapabilityDelegation(verificationMethodId);
+      _cacheCapabilityDelegation.remove(verificationMethodId);
     }
   }
 
@@ -576,8 +580,9 @@ abstract class DidManager {
         code: SsiExceptionType.other.code,
       );
     }
-    if (_cacheAssertionMethod.remove(verificationMethodId)) {
+    if (_cacheAssertionMethod.contains(verificationMethodId)) {
       await store.removeAssertionMethod(verificationMethodId);
+      _cacheAssertionMethod.remove(verificationMethodId);
     }
   }
 
@@ -594,38 +599,43 @@ abstract class DidManager {
         code: SsiExceptionType.other.code,
       );
     }
-    if (_cacheAuthentication.remove(verificationMethodId)) {
+    if (_cacheAuthentication.contains(verificationMethodId)) {
       await store.removeAuthentication(verificationMethodId);
+      _cacheAuthentication.remove(verificationMethodId);
     }
-    if (_cacheKeyAgreement.remove(verificationMethodId)) {
+    if (_cacheKeyAgreement.contains(verificationMethodId)) {
       await store.removeKeyAgreement(verificationMethodId);
+      _cacheKeyAgreement.remove(verificationMethodId);
     }
-    if (_cacheCapabilityInvocation.remove(verificationMethodId)) {
+    if (_cacheCapabilityInvocation.contains(verificationMethodId)) {
       await store.removeCapabilityInvocation(verificationMethodId);
+      _cacheCapabilityInvocation.remove(verificationMethodId);
     }
-    if (_cacheCapabilityDelegation.remove(verificationMethodId)) {
+    if (_cacheCapabilityDelegation.contains(verificationMethodId)) {
       await store.removeCapabilityDelegation(verificationMethodId);
+      _cacheCapabilityDelegation.remove(verificationMethodId);
     }
-    if (_cacheAssertionMethod.remove(verificationMethodId)) {
+    if (_cacheAssertionMethod.contains(verificationMethodId)) {
       await store.removeAssertionMethod(verificationMethodId);
+      _cacheAssertionMethod.remove(verificationMethodId);
     }
   }
 
   /// Protected method to clear all verification method references.
   /// This is intended for use by subclasses that need to manage their own verification methods.
   Future<void> clearVerificationMethodReferences() async {
+    await store.clearVerificationMethodReferences();
     _cacheAuthentication.clear();
     _cacheKeyAgreement.clear();
     _cacheCapabilityInvocation.clear();
     _cacheCapabilityDelegation.clear();
     _cacheAssertionMethod.clear();
-    await store.clearVerificationMethodReferences();
   }
 
   /// Protected method to clear all service endpoints.
   Future<void> clearServiceEndpoints() async {
-    _cacheService.clear();
     await store.clearServiceEndpoints();
+    _cacheService.clear();
   }
 
   /// Clears all manager state and underlying storage.
