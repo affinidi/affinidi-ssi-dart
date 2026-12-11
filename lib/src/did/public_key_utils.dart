@@ -215,7 +215,12 @@ Uint8List _ecJwkToMultiKey({
   return Uint8List.fromList(multikeyIndicator + compressedBytes);
 }
 
+const _maxVarintBytes = 9;
+
 /// Returns a decoded varint staring at the first byte of [varint] and the number of bytes read.
+///
+/// Throws [FormatException] for empty input and [SsiException] for an
+/// incomplete varint or one longer than 9 bytes.
 (Uint8List decoded, int readBytes) decodeVarint(
   Uint8List varint, {
   int start = 0,
@@ -242,9 +247,18 @@ Uint8List _ecJwkToMultiKey({
 
   var hasNext = (varint[start] & 0x80) > 0;
   while (hasNext && i < varint.length) {
+    // Multiformats unsigned varints are at most 9 bytes long; longer input
+    // would also run past the masks below.
+    final mask = masks[leftOverLen];
+    if (i - start >= _maxVarintBytes || mask == null) {
+      throw SsiException(
+        message: 'Varint is too long',
+        code: SsiExceptionType.invalidDidDocument.code,
+      );
+    }
     final packedByte = varint[i] & 0x7F;
 
-    final byte = leftOver | ((packedByte & masks[leftOverLen]!) << leftOverLen);
+    final byte = leftOver | ((packedByte & mask) << leftOverLen);
     intValue.insert(0, byte);
 
     leftOver = packedByte >> (8 - leftOverLen);

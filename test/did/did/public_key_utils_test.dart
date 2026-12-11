@@ -39,6 +39,13 @@ void main() {
       );
     });
 
+    test('decode should throw SsiException for an over-long varint', () {
+      // Ten continuation bytes: longer than any multiformats varint.
+      final tooLong = Uint8List.fromList([...List.filled(10, 0xFF), 0x01]);
+
+      expect(() => decodeVarint(tooLong), throwsA(isA<SsiException>()));
+    });
+
     test('decode should throw exception end of stream', () async {
       (Uint8List, int) shouldThrow() =>
           decodeVarint(Uint8List.fromList([0xFF]));
