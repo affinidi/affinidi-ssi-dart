@@ -1,11 +1,16 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:base_codecs/base_codecs.dart';
 import 'package:ssi/ssi.dart';
 
 void main() async {
-  final seed = hexDecode(
-    'a1772b144344781f2a55fc4d5e49f3767bb0967205ad08454a09c76d96fd2ccd',
+  // A fresh random seed for this run. A real wallet seed is generated once
+  // (for example from a BIP39 mnemonic) and kept secret: every key in the
+  // wallet is derived from it.
+  final random = Random.secure();
+  final seed = Uint8List.fromList(
+    List<int>.generate(32, (_) => random.nextInt(256)),
   );
 
   print('\n--- Bip32 Wallet Operations (Secp256k1) ---');

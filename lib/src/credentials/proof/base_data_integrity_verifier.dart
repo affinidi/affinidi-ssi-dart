@@ -5,16 +5,20 @@ import 'dart:typed_data';
 import 'package:http/http.dart' show ClientException;
 import 'package:json_ld_processor/json_ld_processor.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
 import '../../did/public_key_utils.dart';
+import '../../did/verification_relationship_scope.dart';
 import '../../digest_utils.dart';
 import '../../exceptions/json_ld_exception.dart';
 import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import 'embedded_proof_suite.dart';
+import 'proof_purpose.dart';
 import 'proof_validation_utils.dart';
+import 'remote_context_loader.dart';
 
 /// Base class for Data Integrity proof verifiers.
 abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
@@ -68,6 +72,15 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       final validationResult = _validateProofStructure(proof);
       if (!validationResult.isValid) {
         return validationResult;
+      }
+
+      final relationship = _relationshipForProofPurpose(document, proof);
+      if (relationship == null) {
+        return VerificationResult.invalid(
+          errors: [
+            'invalid proof purpose, expected ${_allowedProofPurposes(document).join(' or ')}',
+          ],
+        );
       }
 
       final expiryResult = _validateExpiry(proof, getNow());
@@ -142,12 +155,27 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
         rethrow;
       }
 
-      final isValid = await verifySignature(
-        originalProofValue as String,
-        issuerDid,
-        verificationMethod,
-        hash,
-      );
+      // The key must hold the relationship named by the proof purpose, for
+      // example assertionMethod for a credential. Without this, a key the
+      // issuer authorised only for authentication or key agreement could
+      // sign credentials.
+      final bool isValid;
+      try {
+        isValid = await runWithRequiredRelationship(
+          relationship,
+          () => verifySignature(
+            originalProofValue as String,
+            issuerDid,
+            verificationMethod,
+            hash,
+          ),
+        );
+      } on SsiException catch (e) {
+        if (e.code != SsiExceptionType.invalidDidDocument.code) rethrow;
+        // The key is missing from the DID document or not authorised for
+        // the proof purpose.
+        return VerificationResult.invalid(errors: [e.message]);
+      }
 
       if (!isValid) {
         return VerificationResult.invalid(errors: ['signature invalid']);
@@ -204,6 +232,40 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
     }
 
     return VerificationResult.ok();
+  }
+
+  /// Proof purposes accepted for [document]: `assertionMethod` for a
+  /// credential; `authentication` or `assertionMethod` for a presentation
+  /// (presentations signed by this library use `assertionMethod`).
+  static List<ProofPurpose> _allowedProofPurposes(
+    Map<String, dynamic> document,
+  ) {
+    final type = document['type'];
+    final isPresentation =
+        (type is List && type.contains('VerifiablePresentation')) ||
+        type == 'VerifiablePresentation';
+    return isPresentation
+        ? const [ProofPurpose.authentication, ProofPurpose.assertionMethod]
+        : const [ProofPurpose.assertionMethod];
+  }
+
+  /// The verification relationship for the proof purpose of [proof], or
+  /// `null` if the purpose is missing or not accepted for [document].
+  static VerificationRelationship? _relationshipForProofPurpose(
+    Map<String, dynamic> document,
+    Map<String, dynamic> proof,
+  ) {
+    final purpose = proof['proofPurpose'];
+    for (final allowed in _allowedProofPurposes(document)) {
+      if (purpose == allowed.value) {
+        return switch (allowed) {
+          ProofPurpose.authentication =>
+            VerificationRelationship.authentication,
+          _ => VerificationRelationship.assertionMethod,
+        };
+      }
+    }
+    return null;
   }
 
   VerificationResult _validateExpiry(Map<String, dynamic> proof, DateTime now) {
@@ -332,7 +394,7 @@ LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
       }
 
       try {
-        return await loadDocument(url, options);
+        return await loadRemoteContext(url, options);
       } on ClientException catch (e) {
         throw RemoteContextLoadException(
           uri: url,

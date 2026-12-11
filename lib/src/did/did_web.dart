@@ -1,10 +1,9 @@
-import 'package:http/http.dart';
-
 import '../credentials/models/field_types/context.dart';
 import '../did/public_key_utils.dart';
 import '../exceptions/ssi_exception.dart';
 import '../exceptions/ssi_exception_type.dart';
 import '../key_pair/public_key.dart';
+import '../util/http/remote_fetch.dart';
 import 'did_document/index.dart';
 import 'did_manager/verification_relationship.dart';
 
@@ -92,34 +91,37 @@ class DidWeb {
       );
     }
 
+    final Uri url;
     try {
-      var res =
-          await get(
-            didWebToUri(didToResolve),
-            headers: {'Accept': 'application/json'},
-          ).timeout(
-            const Duration(seconds: 30),
-            onTimeout: () {
-              return Response('Timeout', 408);
-            },
-          );
-
-      if (res.statusCode == 200) {
-        return DidDocument.fromJson(res.body);
-      } else {
-        throw SsiException(
-          message: 'Failed to fetch DID Web document for $didToResolve',
-          code: SsiExceptionType.invalidDidWeb.code,
-        );
-      }
-    } catch (e) {
-      // Re-throw if already an SsiException
-      if (e is SsiException) rethrow;
-
-      // Handle any HTTP errors (connection refused, timeouts, etc.)
+      url = didWebToUri(didToResolve);
+    } on FormatException {
       throw SsiException(
-        message: 'Failed to fetch DID Web document for $didToResolve: $e',
+        message: 'Invalid did:web identifier',
         code: SsiExceptionType.invalidDidWeb.code,
+      );
+    }
+
+    final res = await fetchRemote(
+      url,
+      headers: {'Accept': 'application/json'},
+      errorCode: SsiExceptionType.invalidDidWeb.code,
+    );
+
+    if (!res.isSuccess) {
+      throw SsiException(
+        message: 'Failed to fetch DID Web document for $didToResolve',
+        code: SsiExceptionType.invalidDidWeb.code,
+      );
+    }
+
+    try {
+      return DidDocument.fromJson(res.body);
+    } catch (e) {
+      if (e is SsiException) rethrow;
+      throw SsiException(
+        message: 'Invalid DID Web document for $didToResolve',
+        code: SsiExceptionType.invalidDidWeb.code,
+        originalMessage: e.toString(),
       );
     }
   }

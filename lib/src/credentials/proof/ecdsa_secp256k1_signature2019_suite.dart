@@ -11,6 +11,7 @@ import '../../util/base64_util.dart';
 import 'base_secp256k1_verifier.dart';
 import 'embedded_proof.dart';
 import 'embedded_proof_suite.dart';
+import 'remote_context_loader.dart';
 
 const _signatureType = 'EcdsaSecp256k1Signature2019';
 const _securityContext = 'https://w3id.org/security/v2';
@@ -125,7 +126,7 @@ class Secp256k1Signature2019Generator extends EmbeddedProofSuiteCreateOptions
         }
 
         try {
-          return await loadDocument(url, options);
+          return await loadRemoteContext(url, options);
         } on ClientException catch (e) {
           throw RemoteContextLoadException(
             uri: url,

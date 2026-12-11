@@ -35,7 +35,10 @@ class RevocationList2020Verifier implements VcVerifier {
     this.didResolver,
   });
 
-  static const _gZipDecoder = GZipDecoder();
+  /// Largest accepted revocation bitstring after decompression (16 MiB,
+  /// about 134 million entries). Larger lists are rejected instead of being
+  /// inflated, so a small compressed list cannot exhaust memory.
+  static const maxDecompressedListBytes = 16 * 1024 * 1024;
 
   /// Fetches the status list credential using the configured loader.
   Future<Map<String, dynamic>> _fetchStatusList(Uri uri) async {
@@ -102,7 +105,7 @@ class RevocationList2020Verifier implements VcVerifier {
       try {
         final normalizedList = base64Url.normalize(encodedList);
         final compressed = base64Url.decode(normalizedList);
-        bitstring = Uint8List.fromList(_gZipDecoder.decodeBytes(compressed));
+        bitstring = _inflateCapped(compressed);
       } catch (_) {
         errors.add(
           '${SsiExceptionType.invalidEncoding.code} for VC ${vc.id} status ${status.id}',
@@ -133,6 +136,56 @@ class RevocationList2020Verifier implements VcVerifier {
     return errors.isEmpty
         ? VerificationResult.ok()
         : VerificationResult.invalid(errors: errors);
+  }
+}
+
+/// Inflates a gzip [compressed] list, failing once the output would exceed
+/// [RevocationList2020Verifier.maxDecompressedListBytes].
+Uint8List _inflateCapped(Uint8List compressed) {
+  final output = _CappedOutputStream(
+    RevocationList2020Verifier.maxDecompressedListBytes,
+  );
+  // The pure-Dart decoder writes into [output] as it inflates, so the cap is
+  // enforced while decompressing rather than after.
+  const GZipDecoderWeb().decodeStream(InputMemoryStream(compressed), output);
+  return output.getBytes();
+}
+
+class _CappedOutputStream extends OutputMemoryStream {
+  _CappedOutputStream(this._maxLength);
+
+  final int _maxLength;
+
+  void _ensureRoom(int extra) {
+    if (length + extra > _maxLength) {
+      throw const FormatException('Revocation list is too large');
+    }
+  }
+
+  @override
+  void writeByte(int value) {
+    _ensureRoom(1);
+    super.writeByte(value);
+  }
+
+  @override
+  void writeBytes(List<int> bytes, {int? length}) {
+    _ensureRoom(length ?? bytes.length);
+    super.writeBytes(bytes, length: length);
+  }
+
+  @override
+  void writeStream(InputStream stream) {
+    _ensureRoom(stream.length);
+    super.writeStream(stream);
+  }
+
+  // Inflate expands repeated data through back references, so this is where
+  // most of a compression bomb's output is written.
+  @override
+  void writeBackReference(int distance, int count) {
+    _ensureRoom(count);
+    super.writeBackReference(distance, count);
   }
 }
 

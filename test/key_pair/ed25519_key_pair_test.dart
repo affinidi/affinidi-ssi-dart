@@ -190,6 +190,44 @@ void main() {
       expect(schemes, contains(SignatureScheme.ed25519));
     });
   });
+
+  group('Ed25519KeyPair.fromPrivateKey input length', () {
+    final seed = Uint8List.fromList(List.generate(32, (i) => i + 7));
+
+    test('accepts a 32-byte seed', () {
+      final keyPair = Ed25519KeyPair.fromPrivateKey(seed);
+      expect(
+        keyPair.publicKey.bytes,
+        Ed25519KeyPair.fromSeed(seed).publicKey.bytes,
+      );
+    });
+
+    test('accepts a 64-byte seed followed by its public key', () {
+      final publicKey = Ed25519KeyPair.fromSeed(seed).publicKey.bytes;
+      final keyPair = Ed25519KeyPair.fromPrivateKey(
+        Uint8List.fromList([...seed, ...publicKey]),
+      );
+      expect(keyPair.publicKey.bytes, publicKey);
+    });
+
+    test('rejects a 64-byte key whose public half does not match', () {
+      expect(
+        () => Ed25519KeyPair.fromPrivateKey(
+          Uint8List.fromList([...seed, ...Uint8List(32)]),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    for (final length in [0, 16, 31, 33, 48, 65]) {
+      test('rejects a $length-byte key', () {
+        expect(
+          () => Ed25519KeyPair.fromPrivateKey(Uint8List(length)),
+          throwsArgumentError,
+        );
+      });
+    }
+  });
 }
 
 Uint8List _decodeHex(String value) => Uint8List.fromList([

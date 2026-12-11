@@ -16,7 +16,14 @@ import 'wallet.dart';
 /// It supports signing and verifying messages using Ed25519 signature scheme,
 /// and ecrypting/decrypting payloads.
 class Bip32Ed25519Wallet implements Wallet {
-  static final _pathRegex = RegExp(r"^m\/(\d{1,10}'\/)*\d{1,10}'$");
+  /// Deepest derivation path accepted (number of child indexes after `m`).
+  static const maxDerivationDepth = 16;
+
+  // Hardened indexes only, without leading zeros so that one key has one
+  // path (`m/01'` and `m/1'` would otherwise both name the same key).
+  static final _pathRegex = RegExp(
+    "^m(/(0|[1-9][0-9]{0,9})'){1,$maxDerivationDepth}\$",
+  );
   static const _hardenedOffset = 0x80000000;
 
   // Runtime cache for derived KeyPair objects
@@ -152,7 +159,9 @@ class Bip32Ed25519Wallet implements Wallet {
   void _validateDerivationPath(String path) {
     if (!_pathRegex.hasMatch(path)) {
       throw ArgumentError(
-        'Invalid derivation path. Expected BIP32 path format',
+        'Invalid derivation path. Expected BIP32 path format: hardened '
+        "indexes such as m/44'/0'/0', at most $maxDerivationDepth levels, no "
+        'leading zeros',
       );
     }
 
