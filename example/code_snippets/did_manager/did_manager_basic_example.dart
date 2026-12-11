@@ -2,15 +2,14 @@ import 'dart:typed_data';
 
 import 'package:base_codecs/base_codecs.dart';
 import 'package:ssi/ssi.dart';
+import '../../utility.dart';
 
 void main() async {
   print('=== DID Manager Basic Example ===\n');
 
   // Step 1: Create wallet
   print('1. Creating wallet...');
-  final seed = hexDecode(
-    'a1772b144344781f2a55fc4d5e49f3767bb0967205ad08454a09c76d96fd2ccd',
-  );
+  final seed = randomSeed();
   final wallet = Bip32Wallet.fromSeed(seed);
   print('Wallet created from seed.');
 
@@ -115,6 +114,6 @@ void main() async {
   print('\n=== Example Complete ===');
 
   // Warning for production use
-  print('\n⚠️  WARNING: This example uses fixed seeds for demonstration.');
-  print('In production, use secure random generation for keys and seeds.');
+  print('\n⚠️  WARNING: This example uses a random, in-memory seed.');
+  print('In production, generate the seed once and keep it in secure storage.');
 }

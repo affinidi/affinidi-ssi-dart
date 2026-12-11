@@ -2,9 +2,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:base_codecs/base_codecs.dart';
 import 'package:ssi/ssi.dart';
 
+import '../../../utility.dart';
 import '../../did/did_signer.dart';
 
 // Optional: create a mock Revocation List Credential to host separately.
@@ -32,10 +32,7 @@ Map<String, dynamic> createRevocationListCredential({
 }
 
 Future<void> main() async {
-  // Deterministic seed (replace with secure random generation for real usage)
-  final seed = hexDecode(
-    'a1772b144344781f2a55fc4d5e49f3767bb0967205ad08454a09c76d96fd2ccd',
-  );
+  final seed = randomSeed();
   final signer = await initSigner(seed);
 
   // Build (mock) revocation list credential you would host at the referenced URL
