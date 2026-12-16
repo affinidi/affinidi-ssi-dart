@@ -96,6 +96,12 @@ class ProofValidationUtils {
   /// `null` (direct callers that do not say which kind they verify), the
   /// `type` decides.
   ///
+  /// When [expectedProofPurpose] is given, the caller has said which purpose
+  /// it verifies: the proof must claim exactly that purpose, and the key must
+  /// be listed under the matching relationship, whatever kind of document it
+  /// is. `keyAgreement` is never accepted, because a key-agreement key does
+  /// not authorise a signature.
+  ///
   /// Returns the relationship, or `null` with an invalid [VerificationResult]
   /// saying why the proof is refused.
   static ({VerificationRelationship? relationship, VerificationResult result})
@@ -103,6 +109,7 @@ class ProofValidationUtils {
     Map<String, dynamic> document,
     Map<String, dynamic> proof, {
     bool? verifiesPresentation,
+    ProofPurpose? expectedProofPurpose,
   }) {
     final isPresentation = _documentIsPresentation(
       document,
@@ -117,6 +124,10 @@ class ProofValidationUtils {
           ],
         ),
       );
+    }
+
+    if (expectedProofPurpose != null) {
+      return _relationshipForExpectedPurpose(proof, expectedProofPurpose);
     }
 
     final acceptedPurposes = isPresentation
@@ -142,6 +153,41 @@ class ProofValidationUtils {
         ],
       ),
     );
+  }
+
+  static ({VerificationRelationship? relationship, VerificationResult result})
+  _relationshipForExpectedPurpose(
+    Map<String, dynamic> proof,
+    ProofPurpose expectedProofPurpose,
+  ) {
+    final relationship = switch (expectedProofPurpose) {
+      ProofPurpose.authentication => VerificationRelationship.authentication,
+      ProofPurpose.assertionMethod => VerificationRelationship.assertionMethod,
+      ProofPurpose.capabilityInvocation =>
+        VerificationRelationship.capabilityInvocation,
+      ProofPurpose.capabilityDelegation =>
+        VerificationRelationship.capabilityDelegation,
+      ProofPurpose.keyAgreement => null,
+    };
+    if (relationship == null) {
+      return (
+        relationship: null,
+        result: VerificationResult.invalid(
+          errors: ['keyAgreement does not authorise a signature'],
+        ),
+      );
+    }
+    if (proof['proofPurpose'] != expectedProofPurpose.value) {
+      return (
+        relationship: null,
+        result: VerificationResult.invalid(
+          errors: [
+            'invalid proof purpose, expected ${expectedProofPurpose.value}',
+          ],
+        ),
+      );
+    }
+    return (relationship: relationship, result: VerificationResult.ok());
   }
 
   static final Object _signingRelationshipKey = Object();

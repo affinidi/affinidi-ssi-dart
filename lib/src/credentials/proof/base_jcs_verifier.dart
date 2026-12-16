@@ -31,6 +31,8 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
   /// [verifiesPresentation]: Whether a presentation is verified, which
   /// decides the accepted proof purpose.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance; it then decides the accepted proof purpose.
   BaseJcsVerifier({
     required String verifierDid,
     DateTime Function()? getNow,
@@ -38,6 +40,7 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
     super.challenge,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
     DocumentLoader? customDocumentLoader,
   }) : super(
          issuerDid: verifierDid,

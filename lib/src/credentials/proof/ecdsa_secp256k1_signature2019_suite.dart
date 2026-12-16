@@ -650,6 +650,8 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
   /// [verifiesPresentation]: Whether a presentation is verified, which
   /// decides the accepted proof purpose.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance; it then decides the accepted proof purpose.
   Secp256k1Signature2019Verifier({
     required super.issuerDid,
     super.getNow,
@@ -658,6 +660,7 @@ class Secp256k1Signature2019Verifier extends BaseSecp256k1Verifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override

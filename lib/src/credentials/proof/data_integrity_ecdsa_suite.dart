@@ -142,6 +142,8 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
   /// [verifiesPresentation]: Whether a presentation is verified, which
   /// decides the accepted proof purpose.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance; it then decides the accepted proof purpose.
   DataIntegrityEcdsaVerifier({
     required super.issuerDid,
     super.getNow,
@@ -150,6 +152,7 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override
@@ -210,6 +213,8 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
   /// [verifiesPresentation]: Whether a presentation is verified, which
   /// decides the accepted proof purpose.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance; it then decides the accepted proof purpose.
   DataIntegrityEcdsaRdfcVerifier({
     required super.issuerDid,
     super.getNow,
@@ -218,6 +223,7 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override
@@ -348,6 +354,8 @@ class DataIntegrityEcdsaJcsVerifier extends BaseJcsVerifier {
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
   /// [verifiesPresentation]: Whether a presentation is verified, which
   /// decides the accepted proof purpose.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance; it then decides the accepted proof purpose.
   DataIntegrityEcdsaJcsVerifier({
     required super.verifierDid,
     super.getNow,
@@ -356,6 +364,7 @@ class DataIntegrityEcdsaJcsVerifier extends BaseJcsVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override

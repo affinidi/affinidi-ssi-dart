@@ -13,6 +13,7 @@ import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../../util/base64_util.dart';
 import 'embedded_proof_suite.dart';
+import 'proof_purpose.dart';
 import 'proof_validation_utils.dart';
 import 'remote_context_loader.dart';
 
@@ -47,6 +48,16 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   /// Set it whenever the kind of document is known in advance.
   final bool? verifiesPresentation;
 
+  /// The proof purpose the caller verifies, when it knows it in advance:
+  /// the proof must claim exactly this purpose and its key must be listed
+  /// under the matching relationship, for any kind of document. Documents
+  /// that are neither credentials nor presentations, such as a request
+  /// signed for `authentication` or `capabilityInvocation`, set it.
+  ///
+  /// **When `null`, [verifiesPresentation] decides** the accepted purposes,
+  /// as it always has. `keyAgreement` is never accepted.
+  final ProofPurpose? expectedProofPurpose;
+
   /// Creates a new BaseSecp256k1Verifier.
   BaseSecp256k1Verifier({
     required this.issuerDid,
@@ -55,6 +66,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
     this.challenge,
     this.didResolver,
     this.verifiesPresentation,
+    this.expectedProofPurpose,
     super.customDocumentLoader,
   });
 
@@ -85,6 +97,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         document,
         proof,
         verifiesPresentation: verifiesPresentation,
+        expectedProofPurpose: expectedProofPurpose,
       );
       final relationship = purposeCheck.relationship;
       if (relationship == null) return purposeCheck.result;

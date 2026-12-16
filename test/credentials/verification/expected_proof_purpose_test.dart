@@ -1,0 +1,175 @@
+import 'dart:typed_data';
+
+import 'package:ssi/ssi.dart';
+import 'package:test/test.dart';
+
+class _StaticResolver implements DidResolver {
+  _StaticResolver(this.document);
+
+  final DidDocument document;
+
+  @override
+  Future<DidDocument> resolveDid(String did) async {
+    if (did != document.id) throw SsiException(message: did, code: 'test');
+    return document;
+  }
+}
+
+/// A signed document that is neither a credential nor a presentation, such
+/// as a request a party signs for `authentication` or `capabilityInvocation`.
+void main() {
+  const did = 'did:web:requester.example.com';
+  const authVmId = '$did#auth-key';
+  const assertVmId = '$did#assert-key';
+  const invokeVmId = '$did#invoke-key';
+
+  final authKey = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 1));
+  final assertKey = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 2));
+  final invokeKey = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 3));
+
+  final document = DidWeb.generateDocument(
+    did: did,
+    verificationMethodIds: [authVmId, assertVmId, invokeVmId],
+    publicKeys: [authKey.publicKey, assertKey.publicKey, invokeKey.publicKey],
+    relationships: {
+      VerificationRelationship.authentication: [authVmId],
+      VerificationRelationship.assertionMethod: [assertVmId],
+      VerificationRelationship.capabilityInvocation: [invokeVmId],
+    },
+    serviceEndpoints: [],
+  );
+  final resolver = _StaticResolver(document);
+
+  Future<Map<String, dynamic>> sign(
+    Ed25519KeyPair keyPair,
+    String vmId,
+    ProofPurpose proofPurpose,
+  ) async {
+    final unsigned = <String, dynamic>{
+      'id': 'urn:uuid:5f1b6c1e-6a40-4d8e-9a43-0f5a3c2d7b11',
+      'type': 'https://example.com/tasks/request/1.0',
+      'issuer': did,
+      'payload': {'action': 'list'},
+    };
+    final proof = await DataIntegrityEddsaJcsGenerator(
+      signer: DidSigner(
+        did: did,
+        didKeyId: vmId,
+        keyPair: keyPair,
+        signatureScheme: SignatureScheme.ed25519,
+      ),
+      proofPurpose: proofPurpose,
+    ).generate(unsigned);
+    return {...unsigned, 'proof': proof.toJson()};
+  }
+
+  Future<VerificationResult> verify(
+    Map<String, dynamic> signed, {
+    ProofPurpose? expectedProofPurpose,
+  }) => DataIntegrityEddsaJcsVerifier(
+    verifierDid: did,
+    didResolver: resolver,
+    expectedProofPurpose: expectedProofPurpose,
+  ).verify(signed);
+
+  test(
+    'an authentication proof verifies when authentication is expected',
+    () async {
+      final result = await verify(
+        await sign(authKey, authVmId, ProofPurpose.authentication),
+        expectedProofPurpose: ProofPurpose.authentication,
+      );
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    },
+  );
+
+  test('a capabilityInvocation proof verifies when capabilityInvocation is '
+      'expected', () async {
+    final result = await verify(
+      await sign(invokeKey, invokeVmId, ProofPurpose.capabilityInvocation),
+      expectedProofPurpose: ProofPurpose.capabilityInvocation,
+    );
+    expect(result.isValid, isTrue, reason: result.errors.join(', '));
+  });
+
+  test('a proof claiming another purpose is refused', () async {
+    final result = await verify(
+      await sign(assertKey, assertVmId, ProofPurpose.assertionMethod),
+      expectedProofPurpose: ProofPurpose.authentication,
+    );
+    expect(result.isValid, isFalse);
+    expect(
+      result.errors.join(' '),
+      contains('invalid proof purpose, expected authentication'),
+    );
+  });
+
+  test('a key not listed under the expected relationship is refused', () async {
+    final result = await verify(
+      await sign(assertKey, assertVmId, ProofPurpose.authentication),
+      expectedProofPurpose: ProofPurpose.authentication,
+    );
+    expect(result.isValid, isFalse);
+    expect(
+      result.errors.join(' '),
+      contains('not authorized for authentication'),
+    );
+  });
+
+  test('keyAgreement is never accepted', () async {
+    final result = await verify(
+      await sign(authKey, authVmId, ProofPurpose.keyAgreement),
+      expectedProofPurpose: ProofPurpose.keyAgreement,
+    );
+    expect(result.isValid, isFalse);
+    expect(
+      result.errors.join(' '),
+      contains('keyAgreement does not authorise a signature'),
+    );
+  });
+
+  group('without an expected purpose', () {
+    test('an authentication proof on such a document is refused, as '
+        'before', () async {
+      final result = await verify(
+        await sign(authKey, authVmId, ProofPurpose.authentication),
+      );
+      expect(result.isValid, isFalse);
+      expect(
+        result.errors.join(' '),
+        contains('invalid proof purpose, expected assertionMethod'),
+      );
+    });
+
+    test('an assertionMethod proof still verifies', () async {
+      final result = await verify(
+        await sign(assertKey, assertVmId, ProofPurpose.assertionMethod),
+      );
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+  });
+
+  test('a verifier for presentations still refuses a document typed as a '
+      'credential, whatever purpose is expected', () async {
+    final unsigned = <String, dynamic>{
+      'type': ['VerifiableCredential'],
+      'issuer': did,
+    };
+    final proof = await DataIntegrityEddsaJcsGenerator(
+      signer: DidSigner(
+        did: did,
+        didKeyId: authVmId,
+        keyPair: authKey,
+        signatureScheme: SignatureScheme.ed25519,
+      ),
+      proofPurpose: ProofPurpose.authentication,
+    ).generate(unsigned);
+    final result = await DataIntegrityEddsaJcsVerifier(
+      verifierDid: did,
+      didResolver: resolver,
+      verifiesPresentation: true,
+      expectedProofPurpose: ProofPurpose.authentication,
+    ).verify({...unsigned, 'proof': proof.toJson()});
+    expect(result.isValid, isFalse);
+  });
+}
