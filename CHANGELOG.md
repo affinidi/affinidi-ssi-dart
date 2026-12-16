@@ -3,6 +3,31 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-16
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`ssi` - `v4.5.0`](#ssi---v450)
+
+---
+
+#### `ssi` - `v4.5.0`
+
+ - **FEAT**: harden credential verification, DID resolution and key handling ([#309](https://github.com/affinidi/affinidi-ssi-dart/issues/309)).
+
+## 4.5.0
+
+ - **FEAT**: harden credential verification, DID resolution and key handling ([#309](https://github.com/affinidi/affinidi-ssi-dart/issues/309)).
+
+
 ## 2026-12-08
 
 ### Changes
