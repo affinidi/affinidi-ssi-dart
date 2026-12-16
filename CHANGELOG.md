@@ -3,6 +3,53 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-16
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`ssi` - `v5.0.0`](#ssi---v500)
+
+Packages with other changes:
+
+ - There are no other changes in this release.
+
+---
+
+#### `ssi` - `v5.0.0`
+
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query (3.x backport) ([#307](https://github.com/affinidi/affinidi-ssi-dart/issues/307)).
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query ([#306](https://github.com/affinidi/affinidi-ssi-dart/issues/306)).
+ - **FIX**: emit proof `created` as a UTC dateTimeStamp ([#305](https://github.com/affinidi/affinidi-ssi-dart/issues/305)).
+ - **FIX**: upgrade minimum sdk version from 3.6.0 to 3.10.0 ([#299](https://github.com/affinidi/affinidi-ssi-dart/issues/299)).
+ - **FIX**: upgrade ecdsa, elliptic, and pqcrypto to latest major versions ([#301](https://github.com/affinidi/affinidi-ssi-dart/issues/301)).
+ - **FIX**: support latest x25519 dependency ([#298](https://github.com/affinidi/affinidi-ssi-dart/issues/298)).
+ - **FIX**: support latest x25519 dependency ([#298](https://github.com/affinidi/affinidi-ssi-dart/issues/298)).
+ - **FIX**: v4 tag ([#296](https://github.com/affinidi/affinidi-ssi-dart/issues/296)).
+ - **FEAT**: harden credential verification, DID resolution and key handling ([#309](https://github.com/affinidi/affinidi-ssi-dart/issues/309)).
+ - **FEAT**: support Ed25519 key generation and verification in WebAssembly environments. ([#300](https://github.com/affinidi/affinidi-ssi-dart/issues/300)).
+ - **BREAKING** **FEAT**: V4 Release ([#295](https://github.com/affinidi/affinidi-ssi-dart/issues/295)).
+
+## 5.0.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query (3.x backport) ([#307](https://github.com/affinidi/affinidi-ssi-dart/issues/307)).
+ - **FIX**: reject JWT VCs whose issuer is not the signing key DID, or whose kid has a query ([#306](https://github.com/affinidi/affinidi-ssi-dart/issues/306)).
+ - **FIX**: emit proof `created` as a UTC dateTimeStamp ([#305](https://github.com/affinidi/affinidi-ssi-dart/issues/305)).
+ - **FIX**: upgrade minimum sdk version from 3.6.0 to 3.10.0 ([#299](https://github.com/affinidi/affinidi-ssi-dart/issues/299)).
+ - **FIX**: upgrade ecdsa, elliptic, and pqcrypto to latest major versions ([#301](https://github.com/affinidi/affinidi-ssi-dart/issues/301)).
+ - **FIX**: support latest x25519 dependency ([#298](https://github.com/affinidi/affinidi-ssi-dart/issues/298)).
+ - **FIX**: support latest x25519 dependency ([#298](https://github.com/affinidi/affinidi-ssi-dart/issues/298)).
+ - **FIX**: v4 tag ([#296](https://github.com/affinidi/affinidi-ssi-dart/issues/296)).
+ - **FEAT**: harden credential verification, DID resolution and key handling ([#309](https://github.com/affinidi/affinidi-ssi-dart/issues/309)).
+ - **FEAT**: support Ed25519 key generation and verification in WebAssembly environments. ([#300](https://github.com/affinidi/affinidi-ssi-dart/issues/300)).
+ - **BREAKING** **FEAT**: V4 Release ([#295](https://github.com/affinidi/affinidi-ssi-dart/issues/295)).
+
+
 ## 2026-12-08
 
 ### Changes
