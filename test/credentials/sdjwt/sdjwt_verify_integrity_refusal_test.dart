@@ -403,6 +403,49 @@ void main() {
       expect(await suite.verifyIntegrity(future, getNow: getNow), isFalse);
     });
 
+    test(
+      'an iat in the future within the default clock skew verifies',
+      () async {
+        final ahead = await present(
+          bound,
+          claims: {'iat': seconds(now.add(const Duration(minutes: 4)))},
+        );
+        expect(await suite.verifyIntegrity(ahead, getNow: getNow), isTrue);
+      },
+    );
+
+    test('an iat in the future is rejected with a zero clock skew', () async {
+      final ahead = await present(
+        bound,
+        claims: {'iat': seconds(now.add(const Duration(minutes: 1)))},
+      );
+      expect(
+        await suite.verifyIntegrity(
+          ahead,
+          getNow: getNow,
+          keyBinding: const SdJwtKeyBindingOptions(clockSkew: Duration.zero),
+        ),
+        isFalse,
+      );
+    });
+
+    test('an iat in the future within a larger clock skew verifies', () async {
+      final ahead = await present(
+        bound,
+        claims: {'iat': seconds(now.add(const Duration(minutes: 10)))},
+      );
+      expect(
+        await suite.verifyIntegrity(
+          ahead,
+          getNow: getNow,
+          keyBinding: const SdJwtKeyBindingOptions(
+            clockSkew: Duration(minutes: 15),
+          ),
+        ),
+        isTrue,
+      );
+    });
+
     test('a missing iat is rejected', () async {
       final noIat = await present(bound, claims: {'iat': null});
       expect(await suite.verifyIntegrity(noIat, getNow: getNow), isFalse);

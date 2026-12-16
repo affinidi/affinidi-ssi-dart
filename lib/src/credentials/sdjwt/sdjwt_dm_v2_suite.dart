@@ -186,7 +186,8 @@ final class SdJwtDm2Suite
   ///
   /// The key binding JWT is checked for its type, signature, `sd_hash` and
   /// time claims: its `iat` may be at most [SdJwtKeyBindingOptions.maxAge]
-  /// old (5 minutes by default) and not in the future. When
+  /// old and at most [SdJwtKeyBindingOptions.clockSkew] in the future (5
+  /// minutes each by default). When
   /// [SdJwtKeyBindingOptions.expectedAudience] or
   /// [SdJwtKeyBindingOptions.expectedNonce] is set in [keyBinding], the key
   /// binding JWT's `aud` or `nonce` must equal it; pass the values of your
@@ -279,10 +280,6 @@ final class SdJwtDm2Suite
   static SsiException _invalidSdJwt(String message) =>
       SsiException(message: message, code: SsiExceptionType.invalidVC.code);
 
-  /// Largest clock difference accepted for a key binding JWT `iat` in the
-  /// future.
-  static const _kbClockSkew = Duration(minutes: 5);
-
   /// Asymmetric algorithms accepted for key binding JWTs.
   static const _kbAlgorithms = {
     'ES256',
@@ -300,8 +297,9 @@ final class SdJwtDm2Suite
 
   /// Verifies the key binding JWT [kbJwt] of [sdJwt] (SD-JWT §4.3, §7.3):
   /// `typ` is `kb+jwt`, the signature is by the `cnf.jwk` key, `iat` is a
-  /// NumericDate not in the future and at most [SdJwtKeyBindingOptions.maxAge]
-  /// old, `exp` (if any) has not passed, `aud` and `nonce` equal the
+  /// NumericDate at most [SdJwtKeyBindingOptions.clockSkew] in the future
+  /// and at most [SdJwtKeyBindingOptions.maxAge] old, `exp` (if any) has not
+  /// passed, `aud` and `nonce` equal the
   /// expected values in [options] when those are given, and `sd_hash` is the hash of the
   /// presented SD-JWT.
   ///
@@ -343,7 +341,7 @@ final class SdJwtDm2Suite
       final iat = claims['iat'];
       if (!isNumericDate(iat)) return false;
       final issuedAt = fromNumericDate(iat as num);
-      if (issuedAt.isAfter(now.add(_kbClockSkew)) ||
+      if (issuedAt.isAfter(now.add(options.clockSkew)) ||
           issuedAt.isBefore(now.subtract(options.maxAge))) {
         return false;
       }
