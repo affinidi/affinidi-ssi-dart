@@ -31,10 +31,11 @@ class VcIntegrityVerifier implements VcVerifier {
   final DidResolver? didResolver;
 
   /// Checks applied to the key binding JWT of a holder-bound SD-JWT
-  /// credential: its maximum age and, when set, the expected `aud` and
-  /// `nonce`. Without `aud` and `nonce`, a captured holder-bound
-  /// presentation is accepted by any verifier until it is
-  /// [SdJwtKeyBindingOptions.maxAge] old.
+  /// credential: its maximum age, the clock skew allowed for an `iat` in
+  /// the future and, when set, the expected `aud` and `nonce`. Without `aud`
+  /// and `nonce`, a captured holder-bound presentation is accepted by any
+  /// verifier until [SdJwtKeyBindingOptions.maxAge] plus
+  /// [SdJwtKeyBindingOptions.clockSkew] after it was made.
   final SdJwtKeyBindingOptions sdJwtKeyBinding;
 
   /// Creates a [VcIntegrityVerifier].

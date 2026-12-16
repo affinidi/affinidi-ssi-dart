@@ -202,7 +202,8 @@ final class SdJwtDm2Suite
   /// `kid`, a header `jwk` that is not the issuer's key, a signing key the
   /// issuer does not list under `assertionMethod`, or a DID document that
   /// cannot be resolved. Throws [ArgumentError] for an unsupported `alg`,
-  /// including `none` and symmetric algorithms.
+  /// including `none` and symmetric algorithms, and for a negative
+  /// [SdJwtKeyBindingOptions.clockSkew].
   @override
   Future<bool> verifyIntegrity(
     SdJwtDataModelV2 input, {
@@ -210,6 +211,15 @@ final class SdJwtDm2Suite
     DidResolver? didResolver,
     SdJwtKeyBindingOptions keyBinding = const SdJwtKeyBindingOptions(),
   }) async {
+    if (keyBinding.clockSkew.isNegative) {
+      // A negative skew would refuse every fresh key binding JWT and look
+      // like a bad signature; report the misconfiguration instead.
+      throw ArgumentError.value(
+        keyBinding.clockSkew,
+        'keyBinding.clockSkew',
+        'must not be negative',
+      );
+    }
     final sdJwt = input.sdJwt;
     final alg = sdJwt.header['alg'];
     if (alg is! String) throw _invalidSdJwt('SD-JWT alg is missing');

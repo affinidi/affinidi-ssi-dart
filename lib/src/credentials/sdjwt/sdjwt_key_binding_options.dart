@@ -6,8 +6,9 @@
 /// another request.
 ///
 /// Without [expectedAudience] and [expectedNonce], a key binding JWT made
-/// for another verifier or another request is accepted until it is
-/// [maxAge] old. Set both whenever you verify presentations you requested.
+/// for another verifier or another request is accepted until [maxAge] plus
+/// [clockSkew] after it was made. Set both whenever you verify
+/// presentations you requested.
 ///
 /// The key binding JWT `iat` is accepted from [clockSkew] in the future to
 /// [maxAge] in the past, so a key binding JWT stays valid for up to
@@ -28,7 +29,8 @@ class SdJwtKeyBindingOptions {
 
   /// How far in the future the key binding JWT `iat` may be, to allow for
   /// the holder's clock running ahead of the verifier's. 5 minutes by
-  /// default; [Duration.zero] refuses any `iat` in the future.
+  /// default; [Duration.zero] refuses any `iat` in the future. Must not be
+  /// negative: verification throws [ArgumentError] if it is.
   final Duration clockSkew;
 
   /// When set, the key binding JWT `aud` must equal it.
