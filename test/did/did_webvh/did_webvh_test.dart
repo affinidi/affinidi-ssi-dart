@@ -1205,6 +1205,80 @@ void main() {
       },
     );
 
+    group('DID Document id changes', () {
+      const scid = 'QmePoeHMWNAGxwjuJ1VjBV2aqtY997KA2T8CREReLocWu7';
+      const updateKey = 'z6MkpEndPpqQXExnJsQqHpc71Bq3L844c2BJGw9sA4bqGRaV';
+
+      // A two-entry log whose second entry moves the DID to another domain.
+      // Proofs and entry hashes are placeholders: the tests skip those checks
+      // so that only the portability rule decides.
+      DidWebVhLog movedLog({required bool portable}) {
+        String entry(int version, String parameters, String domain) =>
+            '{"versionId": "$version-QmHash$version", '
+            '"versionTime": "2026-02-02T13:39:2${version}Z", '
+            '"parameters": $parameters, '
+            '"state": {"@context": ["https://www.w3.org/ns/did/v1"], '
+            '"id": "did:webvh:$scid:$domain"}, '
+            '"proof": [{"type": "DataIntegrityProof", '
+            '"cryptosuite": "eddsa-jcs-2022", '
+            '"verificationMethod": "did:key:$updateKey#$updateKey", '
+            '"created": "2026-02-02T13:39:2${version}Z", '
+            '"proofPurpose": "assertionMethod", "proofValue": "z1"}]}';
+        final firstParameters =
+            '{"updateKeys": ["$updateKey"], "method": "did:webvh:1.0", '
+            '"scid": "$scid"${portable ? ', "portable": true' : ''}}';
+        return DidWebVhLog.fromJsonLines(
+          '${entry(1, firstParameters, 'domain.example')}\n'
+          '${entry(2, '{}', 'other.example')}\n',
+        );
+      }
+
+      DidWebVhResolutionOptions optionsFor(
+        DidWebVhLog log, {
+        bool skipPortability = false,
+      }) => DidWebVhResolutionOptions(
+        resolvingDidUrl: _didUrlOf(log),
+        skipProofVerification: true,
+        skipHashEntryVerification: true,
+        skipScidVerification: true,
+        skipResolvedDidDocScidVerification: true,
+        skipDidDocPortabilityVerification: skipPortability,
+      );
+
+      test('refuses an id change when the DID is not portable', () async {
+        final log = movedLog(portable: false);
+
+        await expectLater(
+          log.verify(options: optionsFor(log)),
+          throwsA(
+            isA<SsiException>().having(
+              (e) => e.message,
+              'message',
+              contains('active portable parameter is not set to true'),
+            ),
+          ),
+        );
+      });
+
+      test(
+        'skips the check when skipDidDocPortabilityVerification is set',
+        () async {
+          final log = movedLog(portable: false);
+
+          await expectLater(
+            log.verify(options: optionsFor(log, skipPortability: true)),
+            completes,
+          );
+        },
+      );
+
+      test('accepts an id change when the DID is portable', () async {
+        final log = movedLog(portable: true);
+
+        await expectLater(log.verify(options: optionsFor(log)), completes);
+      });
+    });
+
     // Pre-rotation validation tests
     test('should validate pre-rotation with test data', () {
       final jsonLines = '''

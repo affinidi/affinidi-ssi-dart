@@ -1784,7 +1784,7 @@ class DidWebVhLog {
       }
       // Validate that DID Document can only be ported when portable flag is true
       if (!isFirstEntry) {
-        if (skipDidDocPortabilityVerification) {
+        if (!skipDidDocPortabilityVerification) {
           _didDocCanBePortedOnlyWhenPortableIsTrue(
             prevEntry!.state,
             resolvedDidDoc,
