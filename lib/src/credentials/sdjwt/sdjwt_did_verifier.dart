@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:selective_disclosure_jwt/selective_disclosure_jwt.dart'
     show Verifier;
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
 import '../../types.dart';
@@ -32,6 +33,10 @@ class SdJwtDidVerifier implements Verifier {
   /// [kid] - The key identifier within the DID Document.
   /// [issuerDid] - The DID of the issuer who signed the credential.
   /// [didResolver] - Optional DID resolver instance. If not provided, uses the default UniversalDIDResolver.
+  /// [relationship] - The verification relationship the key must hold. **When
+  ///   `null`, any verification method of the DID document is accepted**;
+  ///   pass [VerificationRelationship.assertionMethod] to accept only keys
+  ///   the issuer lists for signing credentials. See [DidVerifier.create].
   ///
   /// Returns a configured verifier ready to verify SD-JWT signatures.
   static Future<SdJwtDidVerifier> create({
@@ -39,12 +44,14 @@ class SdJwtDidVerifier implements Verifier {
     String? kid,
     required String issuerDid,
     DidResolver? didResolver,
+    VerificationRelationship? relationship,
   }) async {
     final verifier = await DidVerifier.create(
       algorithm: algorithm,
       kid: kid,
       issuerDid: issuerDid,
       didResolver: didResolver,
+      relationship: relationship,
     );
 
     return SdJwtDidVerifier._(verifier);

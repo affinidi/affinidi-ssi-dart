@@ -3,9 +3,16 @@ on:
   push:
     branches:
       - main
+
+permissions: {}
+
 jobs:
   dart-pipeline:
-    uses: affinidi/pipeline-dart/.github/workflows/release.yaml@main
+    permissions:
+      contents: read
+    # pipeline-dart declares no secrets, so they cannot be passed one by one.
+    # Its scanner job still calls pipeline-security dart-scanner.yml@main.
+    uses: affinidi/pipeline-dart/.github/workflows/release.yaml@09fa35547ead0582193a159eef0ef6d7cab6764c # main 2026-11-25
     secrets: inherit
     with:
       flutter-version: "3.41.2"

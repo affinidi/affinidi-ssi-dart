@@ -7,7 +7,7 @@ repository: https://github.com/affinidi/affinidi-ssi-dart
 environment:
   sdk: ^3.10.0
 dependencies:
-  archive: ^4.0.7
+  archive: ^4.2.0
   base_codecs: ^1.0.1
   bip32_plus: ^1.0.0
   crypto: ^3.0.3
@@ -16,13 +16,13 @@ dependencies:
   ecdsa: ^0.2.0
   ed25519_hd_key: ^2.3.0
   elliptic: ^0.4.0
-  http: ^1.4.0
+  http: ^1.5.0
   json_ld_processor: ^1.0.4
   meta: ^1.15.0
   pinenacl: ^0.6.0
   pointycastle: ^4.0.0
   pqcrypto: ^0.4.1
-  selective_disclosure_jwt: ^1.1.0
+  selective_disclosure_jwt: ^1.1.1
 
 workspace:
   - example/dids/didwebvh

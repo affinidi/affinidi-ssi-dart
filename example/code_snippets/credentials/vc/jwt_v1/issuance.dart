@@ -1,7 +1,6 @@
 // ignore_for_file: avoid_print
 
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:ssi/src/credentials/jwt/jwt_dm_v1_suite.dart';
 import 'package:ssi/src/credentials/models/field_types/context.dart';
@@ -9,11 +8,11 @@ import 'package:ssi/src/credentials/models/field_types/credential_subject.dart';
 import 'package:ssi/src/credentials/models/field_types/issuer.dart';
 import 'package:ssi/src/credentials/models/v1/vc_data_model_v1.dart';
 
+import '../../../../utility.dart';
 import '../../../did/did_signer.dart';
 
 void main() async {
-  // Example seed for deterministic key generation
-  final seed = Uint8List.fromList(List.generate(32, (i) => i + 1));
+  final seed = randomSeed();
 
   // Initialize signer using the seed
   final signer = await initSigner(seed);

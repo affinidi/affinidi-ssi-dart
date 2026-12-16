@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:base_codecs/base_codecs.dart';
 
 import '../credentials/models/field_types/context.dart';
@@ -22,9 +24,18 @@ import 'public_key_utils.dart';
 ///
 /// Throws [SsiException] if the conversion fails.
 DidDocument _buildEDDoc(List<String> context, String id, String keyPart) {
-  final x25519PubKey = ed25519PublicToX25519Public(
-    base58Bitcoin.decode(keyPart).sublist(2),
-  );
+  final Uint8List x25519PubKey;
+  try {
+    x25519PubKey = ed25519PublicToX25519Public(
+      base58Bitcoin.decode(keyPart).sublist(2),
+    );
+    // ignore: avoid_catching_errors
+  } on ArgumentError catch (error) {
+    throw SsiException(
+      message: 'Invalid Ed25519 key in $id: ${error.message}',
+      code: SsiExceptionType.invalidDidKey.code,
+    );
+  }
   final x25519PubKeyMultiBase = toMultiBase(
     toMultikey(x25519PubKey, KeyType.x25519),
   );

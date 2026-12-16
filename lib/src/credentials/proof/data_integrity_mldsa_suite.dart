@@ -3,8 +3,10 @@ import 'dart:typed_data';
 import 'package:json_ld_processor/json_ld_processor.dart';
 import 'package:pqcrypto/pqcrypto.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_signer.dart';
+import '../../did/did_verifier.dart';
 import '../../did/public_key_utils.dart';
 import '../../did/universal_did_resolver.dart';
 import '../../exceptions/ssi_exception.dart';
@@ -19,6 +21,7 @@ import 'base_jcs_verifier.dart';
 import 'data_integrity_context_util.dart';
 import 'embedded_proof.dart';
 import 'embedded_proof_suite.dart';
+import 'proof_validation_utils.dart';
 
 const _dataIntegrityType = 'DataIntegrityProof';
 const _mldsaRdfcCryptosuite = 'mldsa44-rdfc-2024';
@@ -30,14 +33,17 @@ final List<int> _mlDsa44MultikeyPrefix = MultiKeyIndicator.mldsa44.indicator;
 
 /// Verifies an ML-DSA-44 Data Integrity signature.
 ///
-/// This is the dedicated ML-DSA-44 verification path. It does not use
-/// [DidVerifier] (which relies on JWK/JWA and cannot handle post-quantum
-/// algorithms).
+/// This is the dedicated ML-DSA-44 verification path. It finds the key with
+/// [DidVerifier.findVerificationMethod] but verifies the signature itself,
+/// because [DidVerifier] relies on JWK/JWA and cannot handle post-quantum
+/// algorithms.
 ///
 /// Steps:
 /// 1. Decode the multibase [proofValue] (expected 2420 bytes).
 /// 2. Resolve the DID document for [issuerDid].
-/// 3. Find the verification method matching [verificationMethod].
+/// 3. Find the verification method matching [verificationMethod]; it must
+///    be listed under [relationship] when one is given (proof verifiers pass
+///    the relationship for the proof purpose).
 /// 4. Extract the raw public key bytes (1312 bytes) from the multikey.
 /// 5. Verify [hashData] against the signature using ML-DSA-44.
 ///
@@ -48,6 +54,7 @@ Future<bool> verifyMldsa44DataIntegritySignature(
   Uri verificationMethod, {
   required Uint8List hashData,
   DidResolver? didResolver,
+  VerificationRelationship? relationship,
 }) async {
   try {
     // Step 1: decode signature.
@@ -60,15 +67,13 @@ Future<bool> verifyMldsa44DataIntegritySignature(
     final resolver = didResolver ?? UniversalDIDResolver.defaultResolver;
     final didDocument = await resolver.resolveDid(issuerDid);
 
-    // Step 3: find the matching verification method.
-    final vmId = verificationMethod.toString();
-    final fragment = vmId.contains('#') ? vmId.split('#').last : vmId;
-    final vm = didDocument.verificationMethod.firstWhere(
-      (m) => m.id == vmId || m.id.endsWith('#$fragment'),
-      orElse: () => throw SsiException(
-        message: 'Verification method $vmId not found in DID document',
-        code: SsiExceptionType.invalidDidDocument.code,
-      ),
+    // Step 3: a key that is missing or lacks the relationship makes the
+    // signature invalid.
+    final vm = DidVerifier.findVerificationMethod(
+      didDocument,
+      issuerDid: issuerDid,
+      kid: verificationMethod.toString(),
+      relationship: relationship,
     );
 
     // Step 4: extract public key from multikey bytes.
@@ -201,6 +206,7 @@ class DataIntegrityMldsaRdfcVerifier extends BaseDataIntegrityVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    super.verifiesPresentation,
   });
 
   @override
@@ -232,12 +238,16 @@ class DataIntegrityMldsaRdfcVerifier extends BaseDataIntegrityVerifier {
     Uri verificationMethod,
     Uint8List hash,
   ) async {
+    final relationship = ProofValidationUtils.signingRelationship;
+    final didResolver =
+        ProofValidationUtils.signingDidResolver ?? this.didResolver;
     return verifyMldsa44DataIntegritySignature(
       proofValue,
       issuerDid,
       verificationMethod,
       hashData: hash,
       didResolver: didResolver,
+      relationship: relationship,
     );
   }
 }
@@ -302,6 +312,7 @@ class DataIntegrityMldsaJcsVerifier extends BaseJcsVerifier {
     super.challenge,
     super.customDocumentLoader,
     super.didResolver,
+    super.verifiesPresentation,
   });
 
   @override
@@ -320,12 +331,16 @@ class DataIntegrityMldsaJcsVerifier extends BaseJcsVerifier {
     Uri verificationMethod,
     Uint8List hash,
   ) async {
+    final relationship = ProofValidationUtils.signingRelationship;
+    final didResolver =
+        ProofValidationUtils.signingDidResolver ?? this.didResolver;
     return verifyMldsa44DataIntegritySignature(
       proofValue,
       issuerDid,
       verificationMethod,
       hashData: hash,
       didResolver: didResolver,
+      relationship: relationship,
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
@@ -77,21 +78,56 @@ abstract class DidManager {
   /// Adds a service endpoint to the DID document.
   ///
   /// Throws an [SsiException] if a service endpoint with the same ID already exists.
-  Future<void> addServiceEndpoint(ServiceEndpoint endpoint) async {
-    if (_cacheService.any((se) => se.id == endpoint.id)) {
-      throw SsiException(
-        message: 'Service endpoint with id ${endpoint.id} already exists',
-        code: SsiExceptionType.other.code,
-      );
-    }
-    _cacheService.add(endpoint);
-    await store.addServiceEndpoint(endpoint);
-  }
+  Future<void> addServiceEndpoint(ServiceEndpoint endpoint) =>
+      serialized(() async {
+        if (_cacheService.any((se) => se.id == endpoint.id)) {
+          throw SsiException(
+            message: 'Service endpoint with id ${endpoint.id} already exists',
+            code: SsiExceptionType.other.code,
+          );
+        }
+        await store.addServiceEndpoint(endpoint);
+        _cacheService.add(endpoint);
+      });
 
   /// Removes a service endpoint from the DID document by its ID.
-  Future<void> removeServiceEndpoint(String id) async {
-    _cacheService.removeWhere((se) => se.id == id);
+  Future<void> removeServiceEndpoint(String id) => serialized(() async {
     await store.removeServiceEndpoint(id);
+    _cacheService.removeWhere((se) => se.id == id);
+  });
+
+  /// The last pending change to the store and caches. Each change waits for
+  /// the one before it, so a store write and the matching cache update are
+  /// never interleaved with another change.
+  Future<void> _lastChange = Future.value();
+
+  /// Marks the zone of a change running in [serialized]; its value is the
+  /// manager running the change.
+  static final Object _changeZoneKey = Object();
+
+  /// Runs [change] after every change to this manager started before it,
+  /// and before any started after it.
+  ///
+  /// Every method that reads the store or caches to decide what to write,
+  /// or writes them, runs in here: adding a verification method (whose
+  /// did:peer id depends on how many exist), adding or removing a
+  /// relationship or service endpoint, and clearing. A failed change does
+  /// not stop the ones queued after it.
+  ///
+  /// A change may call other methods of this manager that run in here, for
+  /// example [addVerificationMethod] calling [addAuthentication]: a call
+  /// made from inside a running change (awaited within it) runs at once
+  /// instead of waiting for the change that made it. Subclasses that
+  /// override such a method with checks of their own wrap the override in
+  /// [serialized] too, so the checks and the writes form one change.
+  @protected
+  Future<T> serialized<T>(Future<T> Function() change) {
+    if (identical(Zone.current[_changeZoneKey], this)) return change();
+    final result = _lastChange.then(
+      (_) => runZoned(change, zoneValues: {_changeZoneKey: this}),
+    );
+    _lastChange = result.then<void>((_) {}, onError: (_) {});
+    return result;
   }
 
   /// The wallet instance for key operations.
@@ -199,7 +235,7 @@ abstract class DidManager {
   Future<AddVerificationMethodResult> addVerificationMethod(
     String walletKeyId, {
     Set<VerificationRelationship>? relationships,
-  }) async {
+  }) => serialized(() async {
     final publicKey = await wallet.getPublicKey(walletKeyId);
     final effectiveRelationships =
         relationships ?? _getDefaultRelationships(publicKey.type);
@@ -209,7 +245,7 @@ abstract class DidManager {
       publicKey: publicKey,
       relationships: effectiveRelationships,
     );
-  }
+  });
 
   /// Adds a key from the wallet to the DID, creating verification methods
   /// and assigning them to verification relationships.
@@ -306,13 +342,13 @@ abstract class DidManager {
   Future<String> addVerificationMethodFromPublicKey(
     PublicKey publicKey, {
     String? verificationMethodId,
-  }) async {
+  }) => serialized(() async {
     final vmId =
         verificationMethodId ?? await buildVerificationMethodId(publicKey);
     await store.setMapping(vmId, publicKey.id);
     _cacheVerificationMethodIdToWalletKeyId[vmId] = publicKey.id;
     return vmId;
-  }
+  });
 
   Future<void> _addRelationship(
     VerificationRelationship relationship,
@@ -366,218 +402,153 @@ abstract class DidManager {
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
   /// - verification method is not found in mapping
-  Future<void> addAuthentication(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
-      );
-    }
-
-    final walletKeyId = await getWalletKeyId(verificationMethodId);
-    if (walletKeyId == null) {
-      throw SsiException(
-        message:
-            'Verification method $verificationMethodId not found in mapping',
-        code: SsiExceptionType.keyNotFound.code,
-      );
-    }
-
-    if (!_cacheAuthentication.contains(verificationMethodId)) {
-      _cacheAuthentication.add(verificationMethodId);
-      await store.addAuthentication(verificationMethodId);
-    }
-  }
+  Future<void> addAuthentication(String verificationMethodId) => _addReference(
+    verificationMethodId,
+    _cacheAuthentication,
+    store.addAuthentication,
+  );
 
   /// Adds an existing verification method reference to key agreement.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
   /// - verification method is not found in mapping
-  Future<void> addKeyAgreement(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
-      );
-    }
-
-    final walletKeyId = await getWalletKeyId(verificationMethodId);
-    if (walletKeyId == null) {
-      throw SsiException(
-        message:
-            'Verification method $verificationMethodId not found in mapping',
-        code: SsiExceptionType.keyNotFound.code,
-      );
-    }
-
-    if (!_cacheKeyAgreement.contains(verificationMethodId)) {
-      _cacheKeyAgreement.add(verificationMethodId);
-      await store.addKeyAgreement(verificationMethodId);
-    }
-  }
+  Future<void> addKeyAgreement(String verificationMethodId) => _addReference(
+    verificationMethodId,
+    _cacheKeyAgreement,
+    store.addKeyAgreement,
+  );
 
   /// Adds an existing verification method reference to capability invocation.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
   /// - verification method is not found in mapping
-  Future<void> addCapabilityInvocation(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
+  Future<void> addCapabilityInvocation(String verificationMethodId) =>
+      _addReference(
+        verificationMethodId,
+        _cacheCapabilityInvocation,
+        store.addCapabilityInvocation,
       );
-    }
-
-    final walletKeyId = await getWalletKeyId(verificationMethodId);
-    if (walletKeyId == null) {
-      throw SsiException(
-        message:
-            'Verification method $verificationMethodId not found in mapping',
-        code: SsiExceptionType.keyNotFound.code,
-      );
-    }
-
-    if (!_cacheCapabilityInvocation.contains(verificationMethodId)) {
-      _cacheCapabilityInvocation.add(verificationMethodId);
-      await store.addCapabilityInvocation(verificationMethodId);
-    }
-  }
 
   /// Adds an existing verification method reference to capability delegation.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
   /// - verification method is not found in mapping
-  Future<void> addCapabilityDelegation(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
+  Future<void> addCapabilityDelegation(String verificationMethodId) =>
+      _addReference(
+        verificationMethodId,
+        _cacheCapabilityDelegation,
+        store.addCapabilityDelegation,
       );
-    }
-
-    final walletKeyId = await getWalletKeyId(verificationMethodId);
-    if (walletKeyId == null) {
-      throw SsiException(
-        message:
-            'Verification method $verificationMethodId not found in mapping',
-        code: SsiExceptionType.keyNotFound.code,
-      );
-    }
-
-    if (!_cacheCapabilityDelegation.contains(verificationMethodId)) {
-      _cacheCapabilityDelegation.add(verificationMethodId);
-      await store.addCapabilityDelegation(verificationMethodId);
-    }
-  }
 
   /// Adds an existing verification method reference to assertion method.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
   /// - verification method is not found in mapping
-  Future<void> addAssertionMethod(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
-      );
-    }
-
-    final walletKeyId = await getWalletKeyId(verificationMethodId);
-    if (walletKeyId == null) {
-      throw SsiException(
-        message:
-            'Verification method $verificationMethodId not found in mapping',
-        code: SsiExceptionType.keyNotFound.code,
-      );
-    }
-
-    if (!_cacheAssertionMethod.contains(verificationMethodId)) {
-      _cacheAssertionMethod.add(verificationMethodId);
-      await store.addAssertionMethod(verificationMethodId);
-    }
-  }
+  Future<void> addAssertionMethod(String verificationMethodId) => _addReference(
+    verificationMethodId,
+    _cacheAssertionMethod,
+    store.addAssertionMethod,
+  );
 
   /// Removes a verification method reference from authentication.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
-  Future<void> removeAuthentication(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
+  Future<void> removeAuthentication(String verificationMethodId) =>
+      _removeReference(
+        verificationMethodId,
+        _cacheAuthentication,
+        store.removeAuthentication,
       );
-    }
-    if (_cacheAuthentication.remove(verificationMethodId)) {
-      await store.removeAuthentication(verificationMethodId);
-    }
-  }
 
   /// Removes a verification method reference from key agreement.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
-  Future<void> removeKeyAgreement(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
+  Future<void> removeKeyAgreement(String verificationMethodId) =>
+      _removeReference(
+        verificationMethodId,
+        _cacheKeyAgreement,
+        store.removeKeyAgreement,
       );
-    }
-    if (_cacheKeyAgreement.remove(verificationMethodId)) {
-      await store.removeKeyAgreement(verificationMethodId);
-    }
-  }
 
   /// Removes a verification method reference from capability invocation.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
-  Future<void> removeCapabilityInvocation(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
+  Future<void> removeCapabilityInvocation(String verificationMethodId) =>
+      _removeReference(
+        verificationMethodId,
+        _cacheCapabilityInvocation,
+        store.removeCapabilityInvocation,
       );
-    }
-    if (_cacheCapabilityInvocation.remove(verificationMethodId)) {
-      await store.removeCapabilityInvocation(verificationMethodId);
-    }
-  }
 
   /// Removes a verification method reference from capability delegation.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
-  Future<void> removeCapabilityDelegation(String verificationMethodId) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
+  Future<void> removeCapabilityDelegation(String verificationMethodId) =>
+      _removeReference(
+        verificationMethodId,
+        _cacheCapabilityDelegation,
+        store.removeCapabilityDelegation,
       );
-    }
-    if (_cacheCapabilityDelegation.remove(verificationMethodId)) {
-      await store.removeCapabilityDelegation(verificationMethodId);
-    }
-  }
 
   /// Removes a verification method reference from assertion method.
   ///
   /// Throws [SsiException] if:
   /// - verificationMethodId is empty
-  Future<void> removeAssertionMethod(String verificationMethodId) async {
+  Future<void> removeAssertionMethod(String verificationMethodId) =>
+      _removeReference(
+        verificationMethodId,
+        _cacheAssertionMethod,
+        store.removeAssertionMethod,
+      );
+
+  Future<void> _addReference(
+    String verificationMethodId,
+    List<String> cache,
+    Future<void> Function(String verificationMethodId) storeAdd,
+  ) async {
+    _requireVerificationMethodId(verificationMethodId);
+    await serialized(() async {
+      final walletKeyId = await getWalletKeyId(verificationMethodId);
+      if (walletKeyId == null) {
+        throw SsiException(
+          message:
+              'Verification method $verificationMethodId not found in mapping',
+          code: SsiExceptionType.keyNotFound.code,
+        );
+      }
+      if (cache.contains(verificationMethodId)) return;
+      await storeAdd(verificationMethodId);
+      cache.add(verificationMethodId);
+    });
+  }
+
+  Future<void> _removeReference(
+    String verificationMethodId,
+    List<String> cache,
+    Future<void> Function(String verificationMethodId) storeRemove,
+  ) async {
+    _requireVerificationMethodId(verificationMethodId);
+    await serialized(() async {
+      if (!cache.contains(verificationMethodId)) return;
+      await storeRemove(verificationMethodId);
+      cache.remove(verificationMethodId);
+    });
+  }
+
+  void _requireVerificationMethodId(String verificationMethodId) {
     if (verificationMethodId.isEmpty) {
       throw SsiException(
         message: 'Verification method ID cannot be empty',
         code: SsiExceptionType.other.code,
       );
-    }
-    if (_cacheAssertionMethod.remove(verificationMethodId)) {
-      await store.removeAssertionMethod(verificationMethodId);
     }
   }
 
@@ -588,48 +559,50 @@ abstract class DidManager {
   Future<void> removeAllVerificationMethodReferences(
     String verificationMethodId,
   ) async {
-    if (verificationMethodId.isEmpty) {
-      throw SsiException(
-        message: 'Verification method ID cannot be empty',
-        code: SsiExceptionType.other.code,
-      );
-    }
-    if (_cacheAuthentication.remove(verificationMethodId)) {
-      await store.removeAuthentication(verificationMethodId);
-    }
-    if (_cacheKeyAgreement.remove(verificationMethodId)) {
-      await store.removeKeyAgreement(verificationMethodId);
-    }
-    if (_cacheCapabilityInvocation.remove(verificationMethodId)) {
-      await store.removeCapabilityInvocation(verificationMethodId);
-    }
-    if (_cacheCapabilityDelegation.remove(verificationMethodId)) {
-      await store.removeCapabilityDelegation(verificationMethodId);
-    }
-    if (_cacheAssertionMethod.remove(verificationMethodId)) {
-      await store.removeAssertionMethod(verificationMethodId);
-    }
+    _requireVerificationMethodId(verificationMethodId);
+    await serialized(() async {
+      if (_cacheAuthentication.contains(verificationMethodId)) {
+        await store.removeAuthentication(verificationMethodId);
+        _cacheAuthentication.remove(verificationMethodId);
+      }
+      if (_cacheKeyAgreement.contains(verificationMethodId)) {
+        await store.removeKeyAgreement(verificationMethodId);
+        _cacheKeyAgreement.remove(verificationMethodId);
+      }
+      if (_cacheCapabilityInvocation.contains(verificationMethodId)) {
+        await store.removeCapabilityInvocation(verificationMethodId);
+        _cacheCapabilityInvocation.remove(verificationMethodId);
+      }
+      if (_cacheCapabilityDelegation.contains(verificationMethodId)) {
+        await store.removeCapabilityDelegation(verificationMethodId);
+        _cacheCapabilityDelegation.remove(verificationMethodId);
+      }
+      if (_cacheAssertionMethod.contains(verificationMethodId)) {
+        await store.removeAssertionMethod(verificationMethodId);
+        _cacheAssertionMethod.remove(verificationMethodId);
+      }
+    });
   }
 
   /// Protected method to clear all verification method references.
   /// This is intended for use by subclasses that need to manage their own verification methods.
-  Future<void> clearVerificationMethodReferences() async {
+  Future<void> clearVerificationMethodReferences() => serialized(() async {
+    await store.clearVerificationMethodReferences();
     _cacheAuthentication.clear();
     _cacheKeyAgreement.clear();
     _cacheCapabilityInvocation.clear();
     _cacheCapabilityDelegation.clear();
     _cacheAssertionMethod.clear();
-    await store.clearVerificationMethodReferences();
-  }
+  });
 
   /// Protected method to clear all service endpoints.
-  Future<void> clearServiceEndpoints() async {
-    _cacheService.clear();
+  Future<void> clearServiceEndpoints() => serialized(() async {
     await store.clearServiceEndpoints();
-  }
+    _cacheService.clear();
+  });
 
   /// Clears all manager state and underlying storage.
-  Future<void> clearAll() async {
+  Future<void> clearAll() => serialized(() async {
     await store.clearAll();
     _cacheVerificationMethodIdToWalletKeyId.clear();
     _cacheAuthentication.clear();
@@ -638,7 +611,7 @@ abstract class DidManager {
     _cacheCapabilityDelegation.clear();
     _cacheAssertionMethod.clear();
     _cacheService.clear();
-  }
+  });
 
   /// Signs data using a verification method.
   ///

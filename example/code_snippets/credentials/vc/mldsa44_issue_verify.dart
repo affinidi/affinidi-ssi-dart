@@ -96,6 +96,8 @@ Future<void> main() async {
   final verifier = DataIntegrityMldsaJcsVerifier(
     verifierDid: did,
     didResolver: mockResolver,
+    // Check the proof as a credential's, not by the signer's own `type`.
+    verifiesPresentation: false,
   );
 
   final result = await verifier.verify(issuedVc.toJson());

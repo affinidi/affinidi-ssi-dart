@@ -2,11 +2,10 @@ import 'dart:typed_data';
 
 import 'package:base_codecs/base_codecs.dart';
 import 'package:ssi/ssi.dart';
+import '../../utility.dart';
 
 void main() async {
-  final seed = hexDecode(
-    'a1772b144344781f2a55fc4d5e49f3767bb0967205ad08454a09c76d96fd2ccd',
-  );
+  final seed = randomSeed();
 
   print('\n--- Bip32 Wallet Operations (Secp256k1) ---');
 
@@ -87,10 +86,7 @@ void main() async {
 
   // --- Two-Party Encryption/Decryption (Secp256k1) ---
   print('\n--- Two-Party (Secp256k1) Encryption/Decryption ---');
-  // Create a second wallet for Bob using a different seed
-  final bobSeed = hexDecode(
-    'b2883c25545589203b66fc5e6f5a04878cc1078311be19525b10d87897fe3ddf', // Different seed for Bob
-  );
+  final bobSeed = randomSeed();
   // Create KeyStore for Bob
   final bobWallet = Bip32Wallet.fromSeed(bobSeed);
 

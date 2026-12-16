@@ -110,10 +110,10 @@ bool verifyEd25519Signature(
   if (publicKey.length != ed.VerifyKey.keyLength ||
       signature.length != ed.Signature.signatureLength ||
       !_isCanonicalScalar(signature.sublist(32)) ||
-      !_isCanonicalPoint(signature.sublist(0, 32)) ||
-      !_isCanonicalPoint(publicKey) ||
-      _isSmallOrderPoint(publicKey) ||
-      _isSmallOrderPoint(signature.sublist(0, 32))) {
+      !isEd25519CanonicalPoint(signature.sublist(0, 32)) ||
+      !isEd25519CanonicalPoint(publicKey) ||
+      isEd25519SmallOrderPoint(publicKey) ||
+      isEd25519SmallOrderPoint(signature.sublist(0, 32))) {
     return false;
   }
 
@@ -126,19 +126,30 @@ bool verifyEd25519Signature(
   }
 }
 
-bool _isSmallOrderPoint(Uint8List point) {
+/// Whether [point], a 32-byte compressed Ed25519 point, is one of the
+/// small-order points (the torsion subgroup, including the identity),
+/// whatever its sign bit.
+bool isEd25519SmallOrderPoint(Uint8List point) {
+  // Compare without the sign bit (top bit of the last byte), as libsodium
+  // does: a small-order y-coordinate is small order whatever the sign bit
+  // says, so the identity with the sign bit set (0x01 00 .. 00 80) is
+  // rejected too.
   var matchingCandidates = 0;
+  final last = ed.VerifyKey.keyLength - 1;
   for (final candidate in _smallOrderPoints) {
     var difference = 0;
-    for (var index = 0; index < ed.VerifyKey.keyLength; index++) {
+    for (var index = 0; index < last; index++) {
       difference |= point[index] ^ candidate[index];
     }
+    difference |= (point[last] ^ candidate[last]) & 0x7f;
     matchingCandidates |= difference == 0 ? 1 : 0;
   }
   return matchingCandidates != 0;
 }
 
-bool _isCanonicalPoint(Uint8List point) {
+/// Whether [point], a 32-byte compressed Ed25519 point, encodes its
+/// y-coordinate canonically (below the field modulus p).
+bool isEd25519CanonicalPoint(Uint8List point) {
   // The sign bit (top bit of the last byte) is not part of the y-coordinate.
   final y = Uint8List.fromList(point);
   y[31] &= 0x7f;

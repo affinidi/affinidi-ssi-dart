@@ -66,6 +66,22 @@ void main() {
       );
     });
 
+    test('it rejects a path deeper than the maximum depth', () async {
+      final tooDeep = 'm${"/1'" * (Bip32Ed25519Wallet.maxDerivationDepth + 1)}';
+      expect(() => wallet.getPublicKey(tooDeep), throwsArgumentError);
+    });
+
+    test('it accepts a path at the maximum depth', () async {
+      final deepest = 'm${"/1'" * Bip32Ed25519Wallet.maxDerivationDepth}';
+      expect(await wallet.getPublicKey(deepest), isNotNull);
+    });
+
+    test('it rejects a child index with leading zeros', () async {
+      // m/01' would otherwise be a second name for the key at m/1'.
+      expect(() => wallet.getPublicKey("m/01'"), throwsArgumentError);
+      expect(() => wallet.getPublicKey("m/0'/007'"), throwsArgumentError);
+    });
+
     test('it rejects a path without the master prefix', () async {
       expect(() => wallet.getPublicKey("1'/2'"), throwsArgumentError);
     });

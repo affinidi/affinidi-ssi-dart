@@ -194,4 +194,27 @@ void main() {
       });
     });
   });
+
+  group('When resolving a did:key with an unusable Ed25519 key', () {
+    for (final (name, point) in [
+      ('the identity point', Uint8List(32)..[0] = 1),
+      ('the order-4 point', Uint8List(32)),
+    ]) {
+      test('$name raises SsiException', () {
+        final did =
+            'did:key:z${base58BitcoinEncode(Uint8List.fromList([0xed, 0x01, ...point]))}';
+
+        expect(
+          () => DidKey.resolve(did),
+          throwsA(
+            isA<SsiException>().having(
+              (error) => error.code,
+              'code',
+              SsiExceptionType.invalidDidKey.code,
+            ),
+          ),
+        );
+      });
+    }
+  });
 }

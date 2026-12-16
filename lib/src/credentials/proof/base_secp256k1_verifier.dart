@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:json_ld_processor/json_ld_processor.dart';
 import 'package:pointycastle/api.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
 import '../../exceptions/json_ld_exception.dart';
@@ -13,6 +14,7 @@ import '../../types.dart';
 import '../../util/base64_util.dart';
 import 'embedded_proof_suite.dart';
 import 'proof_validation_utils.dart';
+import 'remote_context_loader.dart';
 
 /// Base class for SECP256K1 signature verifiers.
 abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
@@ -32,6 +34,19 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   /// Optional custom DID resolver for offline/test verification.
   final DidResolver? didResolver;
 
+  /// Whether this verifier checks a presentation (`true`) or anything else,
+  /// such as a credential or a DID log entry (`false`). It decides the
+  /// accepted proof purposes: a presentation accepts `authentication` or
+  /// `assertionMethod` keys, anything else only `assertionMethod` keys. The
+  /// credential and presentation suites and the did:webvh checks set it; a
+  /// document whose `type` names the other kind is then refused.
+  ///
+  /// **When `null`, the document's own `type` decides**, and the signer
+  /// writes that field: a document typed as a presentation is then checked
+  /// with the presentation rule, which also accepts `authentication` keys.
+  /// Set it whenever the kind of document is known in advance.
+  final bool? verifiesPresentation;
+
   /// Creates a new BaseSecp256k1Verifier.
   BaseSecp256k1Verifier({
     required this.issuerDid,
@@ -39,6 +54,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
     this.domain,
     this.challenge,
     this.didResolver,
+    this.verifiesPresentation,
     super.customDocumentLoader,
   });
 
@@ -65,10 +81,13 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         return validationResult;
       }
 
-      final proofPurposeValidation = _validateProofPurpose(document, proof);
-      if (!proofPurposeValidation.isValid) {
-        return proofPurposeValidation;
-      }
+      final purposeCheck = ProofValidationUtils.relationshipForProofPurpose(
+        document,
+        proof,
+        verifiesPresentation: verifiesPresentation,
+      );
+      final relationship = purposeCheck.relationship;
+      if (relationship == null) return purposeCheck.result;
 
       final expiryResult = _validateExpiry(proof, getNow());
       if (!expiryResult.isValid) {
@@ -81,6 +100,13 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       } catch (e) {
         return VerificationResult.invalid(
           errors: ['invalid or missing proof.verificationMethod'],
+        );
+      }
+
+      final vmDid = verificationMethod.toString().split('#').first;
+      if (vmDid != issuerDid) {
+        return VerificationResult.invalid(
+          errors: ['issuer DID does not match proof.verificationMethod DID'],
         );
       }
 
@@ -121,18 +147,18 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         rethrow;
       }
 
-      final isValid = await verifySignature(
-        originalProofValue as String,
-        issuerDid,
-        verificationMethod,
-        hash,
+      return await ProofValidationUtils.signatureResult(
+        relationship,
+        () => verifySignature(
+          originalProofValue as String,
+          issuerDid,
+          verificationMethod,
+          hash,
+        ),
+        issuerDid: issuerDid,
+        verificationMethod: verificationMethod,
+        didResolver: didResolver,
       );
-
-      if (!isValid) {
-        return VerificationResult.invalid(errors: ['signature invalid']);
-      }
-
-      return VerificationResult.ok();
     } on JsonLdException catch (e) {
       return VerificationResult.invalid(
         errors: [
@@ -154,6 +180,12 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   );
 
   /// Verifies the signature against the computed hash.
+  ///
+  /// When called from [verify], the key named by [verificationMethod] must
+  /// be listed in the issuer's DID document under the relationship that
+  /// matches the proof purpose: the library's implementations read it from
+  /// [ProofValidationUtils.signingRelationship]. Called on its own, any
+  /// verification method of the document is accepted, as before.
   Future<bool> verifySignature(
     String proofValue,
     String issuerDid,
@@ -169,18 +201,6 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
     return ProofValidationUtils.validateProofTypeStructure(
       proof,
       expectedProofType,
-    );
-  }
-
-  VerificationResult _validateProofPurpose(
-    Map<String, dynamic> document,
-    Map<String, dynamic> proof,
-  ) {
-    final actualProofPurpose = proof['proofPurpose'];
-    final docType = document['type'];
-    return ProofValidationUtils.validateProofPurpose(
-      actualProofPurpose,
-      docType,
     );
   }
 
@@ -245,6 +265,7 @@ Future<bool> verifyJws(
   Uint8List
   payloadToSign, { // canonicalized UTF-8 bytes of the JSON-LD document
   DidResolver? didResolver,
+  VerificationRelationship? relationship,
 }) async {
   // 1) Parse JWS compact or RFC7797 detached (header..signature)
   String encodedHeader;
@@ -371,6 +392,7 @@ Future<bool> verifyJws(
     kid: verificationMethod.toString(),
     issuerDid: issuerDid,
     didResolver: didResolver,
+    relationship: relationship,
   );
 
   // 9) Verify: try as-is first (works for raw P1363 format)
@@ -497,19 +519,7 @@ typedef LibDocumentLoader =
     Future<RemoteDocument> Function(Uri url, LoadDocumentOptions? options);
 
 LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
-    (Uri url, LoadDocumentOptions? options) async {
-      final fromCache = _documentCache[url];
-      if (fromCache != null) {
-        return Future.value(fromCache);
-      }
-
-      final custom = await customLoader(url);
-      if (custom != null) {
-        return Future.value(RemoteDocument(document: custom));
-      }
-
-      return loadDocument(url, options);
-    };
+    cachedContextLoader(_documentCache, customLoader);
 
 final _documentCache = <Uri, RemoteDocument>{
   Uri.parse('https://w3id.org/security/v2'): RemoteDocument(

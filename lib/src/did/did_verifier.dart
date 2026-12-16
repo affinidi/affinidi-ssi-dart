@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
+import 'package:meta/meta.dart';
 
 import '../exceptions/ssi_exception.dart';
 import '../exceptions/ssi_exception_type.dart';
@@ -8,7 +9,9 @@ import '../key_pair/ed25519_verifier.dart';
 import '../types.dart';
 import '../util/base64_util.dart';
 import 'did_document/index.dart';
+import 'did_manager/verification_relationship.dart';
 import 'did_resolver.dart';
+import 'public_key_utils.dart';
 import 'universal_did_resolver.dart';
 import 'verifier.dart';
 
@@ -38,41 +41,57 @@ class DidVerifier implements Verifier {
   ///
   /// [algorithm] - The signature scheme to use for verification.
   /// [issuerDid] - The DID of the issuer.
-  /// [kid] - The key ID to use for verification.
+  /// [kid] - The key ID to use for verification. When omitted, the first
+  ///   key listed under [relationship] is used, or under assertionMethod when
+  ///   [relationship] is `null`.
   /// [didResolver] - Optional DID resolver instance. If not provided, uses the default UniversalDIDResolver.
+  /// [relationship] - The verification relationship the key must hold: the
+  ///   key must be listed under it in the DID document, for example
+  ///   [VerificationRelationship.assertionMethod] for a key that signs
+  ///   credentials or [VerificationRelationship.authentication] for a key
+  ///   that signs presentations or proves control of the DID.
+  ///
+  /// **When [relationship] is `null`, any verification method of the DID
+  /// document is accepted**, including keys the DID controller authorised
+  /// only for key agreement or for another purpose. Pass the relationship
+  /// that matches what the signature is meant to prove whenever the
+  /// signature comes from untrusted input. The library's own credential and
+  /// presentation verifiers always pass one.
   ///
   /// Returns a new [DidVerifier] instance.
   ///
-  /// Throws [SsiException] if there is an error resolving the DID document.
+  /// Throws [SsiException] if there is an error resolving the DID document,
+  /// if the key is not listed under [relationship], or if [issuerDid] or
+  /// [kid] carries a query (see [findVerificationMethod]).
   static Future<DidVerifier> create({
     required SignatureScheme algorithm,
     required String issuerDid,
     String? kid,
     DidResolver? didResolver,
+    VerificationRelationship? relationship,
   }) async {
+    refuseDidUrlQuery(issuerDid, kid);
     final resolver = didResolver ?? UniversalDIDResolver.defaultResolver;
     final didDocument = await resolver.resolveDid(issuerDid);
-    final kidToUse = kid ?? didDocument.assertionMethod.firstOrNull?.id;
+    final defaultRelationship =
+        relationship ?? VerificationRelationship.assertionMethod;
+    final kidToUse =
+        kid ??
+        _relationshipMethods(didDocument, defaultRelationship).firstOrNull?.id;
 
     if (kidToUse == null) {
       throw SsiException(
         message:
-            'No key ID provided and no assertion method found in DID Document for $issuerDid',
+            'No key ID provided and no ${defaultRelationship.name} method found in DID Document for $issuerDid',
         code: SsiExceptionType.invalidDidDocument.code,
       );
     }
 
-    VerificationMethod? verificationMethod;
-    final fragment = kidToUse.contains('#')
-        ? kidToUse.split('#').last
-        : kidToUse;
-    verificationMethod = didDocument.verificationMethod.firstWhere(
-      (method) => method.id == kidToUse || method.id.endsWith('#$fragment'),
-      orElse: () => throw SsiException(
-        message:
-            'Verification method with id $kidToUse not found in DID Document for $issuerDid',
-        code: SsiExceptionType.invalidDidDocument.code,
-      ),
+    final verificationMethod = findVerificationMethod(
+      didDocument,
+      issuerDid: issuerDid,
+      kid: kidToUse,
+      relationship: relationship,
     );
 
     final jwk = verificationMethod.asJwk();
@@ -88,6 +107,143 @@ class DidVerifier implements Verifier {
 
     return DidVerifier._(algorithm, kidToUse, jwkMap);
   }
+
+  /// Finds the verification method [kid] in [didDocument], the resolved
+  /// document of [issuerDid], and checks that it holds [relationship] when
+  /// one is given.
+  ///
+  /// Ids are compared in full after resolving relative ids (`#key-1`)
+  /// against the document id, so a key of another DID that happens to share
+  /// a fragment does not match. A key also holds [relationship] when the
+  /// relationship lists another verification method with the same public
+  /// key (did:peer:2, for example, lists one key once per purpose).
+  ///
+  /// When [relationship] is `null`, any verification method of the document
+  /// is returned; see [create].
+  ///
+  /// [issuerDid] and [kid] must not carry a query: a query such as
+  /// `?versionId=` makes a resolver return an earlier version of the DID
+  /// document, so a key rotated out since could still sign as the issuer.
+  ///
+  /// Throws [SsiException] with code
+  /// [SsiExceptionType.invalidDidDocument] if the key is not found, does
+  /// not hold [relationship], or [issuerDid] or [kid] carries a query.
+  @internal
+  static VerificationMethod findVerificationMethod(
+    DidDocument didDocument, {
+    required String issuerDid,
+    required String kid,
+    VerificationRelationship? relationship,
+  }) {
+    refuseDidUrlQuery(issuerDid, kid);
+    final documentId = didDocument.id.isEmpty ? issuerDid : didDocument.id;
+    var wanted = _absoluteId(kid, documentId);
+    // A key named through the issuer DID belongs to the resolved document
+    // even when the document spells its own id differently.
+    if (documentId != issuerDid && wanted.startsWith('$issuerDid#')) {
+      wanted = '$documentId${wanted.substring(issuerDid.length)}';
+    }
+    bool matchesKid(VerificationMethod method) =>
+        _absoluteId(method.id, documentId) == wanted;
+
+    final verificationMethod = didDocument.verificationMethod.firstWhere(
+      matchesKid,
+      orElse: () => throw SsiException(
+        message:
+            'Verification method with id $kid not found in DID Document for $issuerDid',
+        code: SsiExceptionType.invalidDidDocument.code,
+      ),
+    );
+
+    if (relationship == null) return verificationMethod;
+
+    // Key types without JWK comparison, such as ML-DSA, read as unequal
+    // JWKs, so the multikey comparison runs whenever the JWKs do not match.
+    bool holdsSameKey(VerificationMethod method) =>
+        (_sameJwk(method, verificationMethod) ?? false) ||
+        _sameMultiKey(method, verificationMethod);
+
+    if (!_relationshipMethods(
+      didDocument,
+      relationship,
+    ).any((method) => matchesKid(method) || holdsSameKey(method))) {
+      throw SsiException(
+        message:
+            'Verification method $kid is not authorized for ${relationship.name} in DID Document for $issuerDid',
+        code: SsiExceptionType.invalidDidDocument.code,
+      );
+    }
+    return verificationMethod;
+  }
+
+  /// Throws [SsiException] with code [SsiExceptionType.invalidDidDocument]
+  /// if [issuerDid] or [kid] carries a query; see [findVerificationMethod].
+  @internal
+  static void refuseDidUrlQuery(String issuerDid, String? kid) {
+    for (final didUrl in [issuerDid, ?kid]) {
+      if (didUrl.contains('?')) {
+        throw SsiException(
+          message:
+              'DID URL $didUrl has a query; signatures are verified only '
+              'against the current DID document',
+          code: SsiExceptionType.invalidDidDocument.code,
+        );
+      }
+    }
+  }
+
+  /// The absolute form of verification method [id] within the DID document
+  /// [documentId]: `#key-1` and `key-1` become `<documentId>#key-1`.
+  static String _absoluteId(String id, String documentId) {
+    if (id.startsWith('#')) return '$documentId$id';
+    if (id.startsWith('did:')) return id;
+    return '$documentId#$id';
+  }
+
+  /// Whether [first] and [second] hold the same public key as JWKs, or
+  /// `null` if either cannot be read as a JWK.
+  static bool? _sameJwk(VerificationMethod first, VerificationMethod second) {
+    try {
+      return areJwksEqual(
+        Map<String, dynamic>.from(first.asJwk().toJson()),
+        Map<String, dynamic>.from(second.asJwk().toJson()),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Whether [first] and [second] hold the same multikey, for keys without
+  /// a JWK form such as ML-DSA.
+  static bool _sameMultiKey(
+    VerificationMethod first,
+    VerificationMethod second,
+  ) {
+    try {
+      final firstKey = first.asMultiKey();
+      final secondKey = second.asMultiKey();
+      if (firstKey.length != secondKey.length) return false;
+      for (var index = 0; index < firstKey.length; index++) {
+        if (firstKey[index] != secondKey[index]) return false;
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static List<VerificationMethod> _relationshipMethods(
+    DidDocument didDocument,
+    VerificationRelationship relationship,
+  ) => switch (relationship) {
+    VerificationRelationship.authentication => didDocument.authentication,
+    VerificationRelationship.assertionMethod => didDocument.assertionMethod,
+    VerificationRelationship.capabilityInvocation =>
+      didDocument.capabilityInvocation,
+    VerificationRelationship.capabilityDelegation =>
+      didDocument.capabilityDelegation,
+    VerificationRelationship.keyAgreement => didDocument.keyAgreement,
+  };
 
   @override
   bool isAllowedAlgorithm(String algorithm) {

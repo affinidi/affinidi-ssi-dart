@@ -1,17 +1,15 @@
 // ignore_for_file: avoid_print
 
-import 'dart:typed_data';
-
 import 'package:ssi/ssi.dart';
 
+import '../../../../../utility.dart';
 import '../../../../did/did_signer.dart';
 
 void main() async {
   // Parse the VC string
   final ldV2VC = UniversalParser.parse(v2VcString);
 
-  // Deterministic seed for key generation
-  final testSeed = Uint8List.fromList(List.generate(32, (index) => index + 1));
+  final testSeed = randomSeed();
 
   // Initialize signer from seed
   final signer = await initSigner(testSeed);

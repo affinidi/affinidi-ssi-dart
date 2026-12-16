@@ -1,10 +1,9 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:http/http.dart' show ClientException;
 import 'package:json_ld_processor/json_ld_processor.dart';
 
+import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
 import '../../did/public_key_utils.dart';
@@ -15,6 +14,7 @@ import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import 'embedded_proof_suite.dart';
 import 'proof_validation_utils.dart';
+import 'remote_context_loader.dart';
 
 /// Base class for Data Integrity proof verifiers.
 abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
@@ -34,6 +34,19 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   /// Optional custom DID resolver for offline/test verification.
   final DidResolver? didResolver;
 
+  /// Whether this verifier checks a presentation (`true`) or anything else,
+  /// such as a credential or a DID log entry (`false`). It decides the
+  /// accepted proof purposes: a presentation accepts `authentication` or
+  /// `assertionMethod` keys, anything else only `assertionMethod` keys. The
+  /// credential and presentation suites and the did:webvh checks set it; a
+  /// document whose `type` names the other kind is then refused.
+  ///
+  /// **When `null`, the document's own `type` decides**, and the signer
+  /// writes that field: a document typed as a presentation is then checked
+  /// with the presentation rule, which also accepts `authentication` keys.
+  /// Set it whenever the kind of document is known in advance.
+  final bool? verifiesPresentation;
+
   /// Creates a new BaseDataIntegrityVerifier.
   BaseDataIntegrityVerifier({
     required this.issuerDid,
@@ -41,6 +54,7 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
     this.domain,
     this.challenge,
     this.didResolver,
+    this.verifiesPresentation,
     super.customDocumentLoader,
   });
 
@@ -69,6 +83,14 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       if (!validationResult.isValid) {
         return validationResult;
       }
+
+      final purposeCheck = ProofValidationUtils.relationshipForProofPurpose(
+        document,
+        proof,
+        verifiesPresentation: verifiesPresentation,
+      );
+      final relationship = purposeCheck.relationship;
+      if (relationship == null) return purposeCheck.result;
 
       final expiryResult = _validateExpiry(proof, getNow());
       if (!expiryResult.isValid) {
@@ -142,18 +164,18 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
         rethrow;
       }
 
-      final isValid = await verifySignature(
-        originalProofValue as String,
-        issuerDid,
-        verificationMethod,
-        hash,
+      return await ProofValidationUtils.signatureResult(
+        relationship,
+        () => verifySignature(
+          originalProofValue as String,
+          issuerDid,
+          verificationMethod,
+          hash,
+        ),
+        issuerDid: issuerDid,
+        verificationMethod: verificationMethod,
+        didResolver: didResolver,
       );
-
-      if (!isValid) {
-        return VerificationResult.invalid(errors: ['signature invalid']);
-      }
-
-      return VerificationResult.ok();
     } on JsonLdException catch (e) {
       return VerificationResult.invalid(
         errors: [
@@ -175,6 +197,12 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   );
 
   /// Verifies the signature against the computed hash.
+  ///
+  /// When called from [verify], the key named by [verificationMethod] must
+  /// be listed in the issuer's DID document under the relationship that
+  /// matches the proof purpose: the library's implementations read it from
+  /// [ProofValidationUtils.signingRelationship]. Called on its own, any
+  /// verification method of the document is accepted, as before.
   Future<bool> verifySignature(
     String proofValue,
     String issuerDid,
@@ -290,6 +318,7 @@ Future<bool> verifyDataIntegritySignature(
   Uint8List hash,
   String cryptosuite, {
   DidResolver? didResolver,
+  VerificationRelationship? relationship,
 }) async {
   final signature = multiBaseToUint8List(proofValue);
 
@@ -311,6 +340,7 @@ Future<bool> verifyDataIntegritySignature(
     kid: verificationMethod.toString(),
     issuerDid: issuerDid,
     didResolver: didResolver,
+    relationship: relationship,
   );
   return verifier.verify(hash, signature);
 }
@@ -320,41 +350,7 @@ typedef LibDocumentLoader =
     Future<RemoteDocument> Function(Uri url, LoadDocumentOptions? options);
 
 LibDocumentLoader _cacheLoadDocument(DocumentLoader customLoader) =>
-    (Uri url, LoadDocumentOptions? options) async {
-      final fromCache = _documentCache[url];
-      if (fromCache != null) {
-        return Future.value(fromCache);
-      }
-
-      final custom = await customLoader(url);
-      if (custom != null) {
-        return Future.value(RemoteDocument(document: custom));
-      }
-
-      try {
-        return await loadDocument(url, options);
-      } on ClientException catch (e) {
-        throw RemoteContextLoadException(
-          uri: url,
-          cause: 'Network error: ${e.message}',
-        );
-      } on TimeoutException catch (e) {
-        throw RemoteContextLoadException(
-          uri: url,
-          cause: 'Timeout: ${e.message ?? "Request timed out"}',
-        );
-      } on FormatException catch (e) {
-        throw RemoteContextLoadException(
-          uri: url,
-          cause: 'Invalid JSON response: ${e.message}',
-        );
-      } catch (e) {
-        if (e.toString().contains('loading remote context failed')) {
-          throw RemoteContextLoadException(uri: url, cause: e.toString());
-        }
-        throw RemoteContextLoadException(uri: url, cause: e);
-      }
-    };
+    cachedContextLoader(_documentCache, customLoader);
 
 /// Creates a cached document loader.
 LibDocumentLoader createCacheDocumentLoader(DocumentLoader customLoader) =>
