@@ -66,12 +66,6 @@ class VpDomainChallengeVerifier implements VpVerifier {
           errors: ['invalid or missing proof.challenge'],
         );
       }
-
-      if (proofDomain == null && proofChallenge != null) {
-        return VerificationResult.invalid(
-          errors: ['proof.challenge must be accompanied by proof.domain'],
-        );
-      }
     }
 
     return VerificationResult.ok();

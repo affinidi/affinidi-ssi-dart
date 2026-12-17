@@ -164,5 +164,32 @@ void main() async {
       final result = await issueAndVerify();
       expect(result.isValid, true, reason: result.errors.join(', '));
     });
+
+    test('should accept a proof with only a challenge when that challenge is '
+        'given', () async {
+      final result = await issueAndVerify(
+        proofChallenge: 'test-challenge',
+        challenge: 'test-challenge',
+      );
+      expect(result.isValid, true, reason: result.errors.join(', '));
+    });
+
+    test(
+      'should accept a proof with only a challenge when nothing is given',
+      () async {
+        final result = await issueAndVerify(proofChallenge: 'test-challenge');
+        expect(result.isValid, true, reason: result.errors.join(', '));
+      },
+    );
+
+    test('should fail for a proof with only a challenge when another challenge '
+        'is given', () async {
+      final result = await issueAndVerify(
+        proofChallenge: 'old-challenge',
+        challenge: 'test-challenge',
+      );
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.challenge']);
+    });
   });
 }
