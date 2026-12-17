@@ -22,19 +22,29 @@ void main() {
   const authVmId = '$did#auth-key';
   const assertVmId = '$did#assert-key';
   const invokeVmId = '$did#invoke-key';
+  const delegateVmId = '$did#delegate-key';
 
   final authKey = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 1));
   final assertKey = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 2));
   final invokeKey = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 3));
+  final delegateKey = Ed25519KeyPair.fromSeed(
+    Uint8List(32)..fillRange(0, 32, 4),
+  );
 
   final document = DidWeb.generateDocument(
     did: did,
-    verificationMethodIds: [authVmId, assertVmId, invokeVmId],
-    publicKeys: [authKey.publicKey, assertKey.publicKey, invokeKey.publicKey],
+    verificationMethodIds: [authVmId, assertVmId, invokeVmId, delegateVmId],
+    publicKeys: [
+      authKey.publicKey,
+      assertKey.publicKey,
+      invokeKey.publicKey,
+      delegateKey.publicKey,
+    ],
     relationships: {
       VerificationRelationship.authentication: [authVmId],
       VerificationRelationship.assertionMethod: [assertVmId],
       VerificationRelationship.capabilityInvocation: [invokeVmId],
+      VerificationRelationship.capabilityDelegation: [delegateVmId],
     },
     serviceEndpoints: [],
   );
@@ -263,5 +273,115 @@ void main() {
         'document type does not match the kind of document being verified',
       ),
     );
+  });
+
+  group('capabilityDelegation', () {
+    test('a capabilityDelegation proof verifies when capabilityDelegation is '
+        'expected', () async {
+      final result = await verify(
+        await sign(
+          delegateKey,
+          delegateVmId,
+          ProofPurpose.capabilityDelegation,
+        ),
+        expectedProofPurpose: ProofPurpose.capabilityDelegation,
+      );
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    test(
+      'a capabilityInvocation key cannot sign for capabilityDelegation',
+      () async {
+        final result = await verify(
+          await sign(invokeKey, invokeVmId, ProofPurpose.capabilityDelegation),
+          expectedProofPurpose: ProofPurpose.capabilityDelegation,
+        );
+        expect(result.isValid, isFalse);
+        expect(
+          result.errors.join(' '),
+          contains('not authorized for capabilityDelegation'),
+        );
+      },
+    );
+  });
+
+  test('a presentation verifies when assertionMethod is expected', () async {
+    final result = await verify(
+      await sign(
+        assertKey,
+        assertVmId,
+        ProofPurpose.assertionMethod,
+        type: ['VerifiablePresentation'],
+      ),
+      expectedProofPurpose: ProofPurpose.assertionMethod,
+      verifiesPresentation: true,
+    );
+    expect(result.isValid, isTrue, reason: result.errors.join(', '));
+  });
+
+  test('a verifier for anything but presentations accepts the expected '
+      'purpose on a document that is not a credential', () async {
+    final result = await verify(
+      await sign(authKey, authVmId, ProofPurpose.authentication),
+      expectedProofPurpose: ProofPurpose.authentication,
+      verifiesPresentation: false,
+    );
+    expect(result.isValid, isTrue, reason: result.errors.join(', '));
+  });
+
+  group('Secp256k1Signature2019Verifier', () {
+    const secpDid = 'did:web:secp-requester.example.com';
+    const secpInvokeVmId = '$secpDid#invoke-key';
+    final (secpKey, _) = Secp256k1KeyPair.generate();
+    final secpResolver = _StaticResolver(
+      DidWeb.generateDocument(
+        did: secpDid,
+        verificationMethodIds: [secpInvokeVmId],
+        publicKeys: [secpKey.publicKey],
+        relationships: {
+          VerificationRelationship.capabilityInvocation: [secpInvokeVmId],
+        },
+        serviceEndpoints: [],
+      ),
+    );
+
+    Future<VerificationResult> signAndVerify(
+      ProofPurpose expectedProofPurpose,
+    ) async {
+      final unsigned = <String, dynamic>{
+        '@context': {'@vocab': 'https://example.com/tasks#'},
+        'type': 'Request',
+        'issuer': secpDid,
+        'action': 'list',
+      };
+      final proof = await Secp256k1Signature2019Generator(
+        signer: DidSigner(
+          did: secpDid,
+          didKeyId: secpInvokeVmId,
+          keyPair: secpKey,
+          signatureScheme: SignatureScheme.ecdsa_secp256k1_sha256,
+        ),
+        proofPurpose: ProofPurpose.capabilityInvocation,
+      ).generate(unsigned);
+      return Secp256k1Signature2019Verifier(
+        issuerDid: secpDid,
+        didResolver: secpResolver,
+        expectedProofPurpose: expectedProofPurpose,
+      ).verify({...unsigned, 'proof': proof.toJson()});
+    }
+
+    test('verifies a capabilityInvocation proof when it is expected', () async {
+      final result = await signAndVerify(ProofPurpose.capabilityInvocation);
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    test('refuses it when another purpose is expected', () async {
+      final result = await signAndVerify(ProofPurpose.authentication);
+      expect(result.isValid, isFalse);
+      expect(
+        result.errors.join(' '),
+        contains('invalid proof purpose, expected authentication'),
+      );
+    });
   });
 }
