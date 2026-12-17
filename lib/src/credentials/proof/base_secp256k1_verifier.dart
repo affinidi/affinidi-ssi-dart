@@ -330,10 +330,7 @@ Future<bool> verifyJws(
   }
   if (alg != 'ES256K' && alg != 'ES256K-R') {
     // ES256K-R (recovery) is sometimes used by some suites; accept if you support it.
-    throw SsiException(
-      message: 'Unsupported alg: $alg',
-      code: SsiExceptionType.other.code,
-    );
+    throw _refusedJws('Unsupported alg: $alg');
   }
 
   // 4) b64 handling
@@ -342,17 +339,12 @@ Future<bool> verifyJws(
   if (b64Raw == false) {
     final crit = header['crit'];
     if (crit is! List || !crit.contains('b64')) {
-      throw SsiException(
-        message: 'Invalid header: b64=false must appear in crit',
-        code: SsiExceptionType.other.code,
-      );
+      throw _malformedJws('Invalid header: b64=false must appear in crit');
     }
     // If compact serialization included a payload part when b64=false, this should be empty (RFC7797).
     if (encodedPayloadFromJws != null && encodedPayloadFromJws.isNotEmpty) {
-      throw SsiException(
-        message:
-            'Invalid compact serialization: encoded payload must be empty when b64=false',
-        code: SsiExceptionType.other.code,
+      throw _malformedJws(
+        'Invalid compact serialization: encoded payload must be empty when b64=false',
       );
     }
   }
@@ -378,10 +370,8 @@ Future<bool> verifyJws(
             expectedKid.split('#').last.startsWith('kid=') &&
             headerKid == expectedKid.split('#').last);
     if (!kidMatches) {
-      throw SsiException(
-        message:
-            'kid mismatch between JWS header and expected verificationMethod',
-        code: SsiExceptionType.other.code,
+      throw _refusedJws(
+        'kid mismatch between JWS header and expected verificationMethod',
       );
     }
   }
@@ -392,9 +382,8 @@ Future<bool> verifyJws(
     final encodedPayload = base64UrlNoPadEncode(payloadToSign);
     if (encodedPayloadFromJws != null &&
         encodedPayloadFromJws != encodedPayload) {
-      throw SsiException(
-        message: 'Payload mismatch between provided payload and JWS payload',
-        code: SsiExceptionType.other.code,
+      throw _refusedJws(
+        'Payload mismatch between provided payload and JWS payload',
       );
     }
     final headerAndDot = utf8.encode(encodedHeader) + utf8.encode('.');
@@ -454,6 +443,14 @@ Future<bool> verifyJws(
 /// [ProofValidationUtils.signatureResult] turns into an invalid proof.
 SsiException _malformedJws(String message) =>
     SsiException(message: message, code: SsiExceptionType.invalidEncoding.code);
+
+/// A well-formed JWS that does not fit the proof (wrong alg, kid or payload)
+/// is reported with [SsiExceptionType.failedIntegrityVerification], which
+/// [ProofValidationUtils.signatureResult] turns into an invalid proof.
+SsiException _refusedJws(String message) => SsiException(
+  message: message,
+  code: SsiExceptionType.failedIntegrityVerification.code,
+);
 
 // Helper: convert ASN.1 DER encoded ECDSA signature -> P1363 r||s
 Uint8List _derToP1363(Uint8List der, int coordinateLength) {

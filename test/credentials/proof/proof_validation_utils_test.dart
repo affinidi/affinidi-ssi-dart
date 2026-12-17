@@ -453,6 +453,19 @@ void main() {
         expect(result.errors, ['proof value is not valid multibase']);
       });
 
+      test(
+        'is invalid for a proof value that does not fit the proof',
+        () async {
+          final result = await run(
+            () async => throw SsiException(
+              message: 'kid mismatch',
+              code: SsiExceptionType.failedIntegrityVerification.code,
+            ),
+          );
+          expect(result.errors, ['kid mismatch']);
+        },
+      );
+
       test('rethrows other failures such as DID resolution', () async {
         await expectLater(
           run(

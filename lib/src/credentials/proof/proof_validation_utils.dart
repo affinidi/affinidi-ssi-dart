@@ -275,10 +275,12 @@ class ProofValidationUtils {
   /// relationship the proof purpose requires, is reported by the DID
   /// verifier as an [SsiException] with code
   /// [SsiExceptionType.invalidDidDocument]; a proof value that cannot be
-  /// decoded is reported with code [SsiExceptionType.invalidEncoding]. Both
-  /// make the proof invalid. Any other exception, such as a DID resolution
-  /// failure, is rethrown so the caller can tell an outage from a forged
-  /// proof.
+  /// decoded is reported with code [SsiExceptionType.invalidEncoding]; one
+  /// that decodes but does not fit the proof, such as a JWS for another key
+  /// or algorithm, with [SsiExceptionType.failedIntegrityVerification]. All
+  /// three make the proof invalid. Any other exception, such as a DID
+  /// resolution failure, is rethrown so the caller can tell an outage from a
+  /// forged proof.
   ///
   /// When [relationship] is given, the key [verificationMethod] of
   /// [issuerDid] is first checked to hold it here, before [verifySignature]
@@ -327,6 +329,7 @@ class ProofValidationUtils {
   static final Set<String> _refusesProof = {
     SsiExceptionType.invalidDidDocument.code,
     SsiExceptionType.invalidEncoding.code,
+    SsiExceptionType.failedIntegrityVerification.code,
   };
 
   /// Decodes a multibase [proofValue] taken from the document being verified.

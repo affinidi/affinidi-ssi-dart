@@ -308,6 +308,53 @@ void main() {
       });
     }
 
+    // Well-formed JWS that do not fit the proof: the reason is kept.
+    const refusedJws = <String, (String, String)>{
+      // {"alg":"ES256K","b64":false}
+      'a header with b64 false but without crit': (
+        'eyJhbGciOiJFUzI1NksiLCJiNjQiOmZhbHNlfQ..AAAA',
+        'b64=false must appear in crit',
+      ),
+      // {"alg":"ES256K","b64":false,"crit":["b64"]} with a payload
+      'a compact JWS with a payload and b64 false': (
+        'eyJhbGciOiJFUzI1NksiLCJiNjQiOmZhbHNlLCJjcml0IjpbImI2NCJdfQ'
+            '.cGF5bG9hZA.AAAA',
+        'encoded payload must be empty',
+      ),
+      // {"alg":"ES256"}
+      'signed with an unsupported alg': (
+        'eyJhbGciOiJFUzI1NiJ9..AAAA',
+        'Unsupported alg: ES256',
+      ),
+      // {"alg":"ES256K","b64":false,"crit":["b64"],
+      //  "kid":"did:web:other.example.com#key-1"}
+      'for another key': (
+        'eyJhbGciOiJFUzI1NksiLCJiNjQiOmZhbHNlLCJjcml0IjpbImI2NCJdLCJraWQiOiJk'
+            'aWQ6d2ViOm90aGVyLmV4YW1wbGUuY29tI2tleS0xIn0..AAAA',
+        'kid mismatch',
+      ),
+      // {"alg":"ES256K"} with a payload that is not the document's
+      'for another payload': (
+        'eyJhbGciOiJFUzI1NksifQ.cGF5bG9hZA.AAAA',
+        'Payload mismatch',
+      ),
+    };
+    for (final MapEntry(key: label, value: (jws, reason))
+        in refusedJws.entries) {
+      test('refuses a jws $label', () async {
+        final signed = await sign();
+        final proof = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+        proof['jws'] = jws;
+
+        final result = await verify({...signed, 'proof': proof});
+
+        expect(result.isValid, isFalse);
+        expect(result.errors.single, contains(reason));
+      });
+    }
+
     test('still reports a missing jws as missing', () async {
       final signed = await sign();
       final proof = Map<String, dynamic>.of(
