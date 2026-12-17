@@ -78,9 +78,21 @@ void main() {
         final result = await verify({...signed, 'proof': proof});
 
         expect(result.isValid, isFalse);
-        expect(result.errors, contains('invalid or missing proofValue'));
+        expect(result.errors, contains('invalid proofValue'));
       });
     }
+
+    test('still reports a missing proofValue as missing', () async {
+      final signed = await sign();
+      final proof = Map<String, dynamic>.of(
+        signed['proof'] as Map<String, dynamic>,
+      )..remove('proofValue');
+
+      final result = await verify({...signed, 'proof': proof});
+
+      expect(result.isValid, isFalse);
+      expect(result.errors, contains('missing proofValue'));
+    });
   });
 
   group('Secp256k1Signature2019Verifier', () {
@@ -138,8 +150,20 @@ void main() {
         final result = await verify({...signed, 'proof': proof});
 
         expect(result.isValid, isFalse);
-        expect(result.errors, contains('invalid or missing jws'));
+        expect(result.errors, contains('invalid jws'));
       });
     }
+
+    test('still reports a missing jws as missing', () async {
+      final signed = await sign();
+      final proof = Map<String, dynamic>.of(
+        signed['proof'] as Map<String, dynamic>,
+      )..remove('jws');
+
+      final result = await verify({...signed, 'proof': proof});
+
+      expect(result.isValid, isFalse);
+      expect(result.errors, contains('missing jws'));
+    });
   });
 }
