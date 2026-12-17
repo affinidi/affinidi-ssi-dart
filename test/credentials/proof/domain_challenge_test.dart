@@ -230,4 +230,31 @@ void _domainAndChallengeTests(_Sign sign, _Verify verify) {
       expectValid(await verify(await sign(), domain: []));
     });
   });
+
+  group('a domain or challenge that is not a string', () {
+    for (final (field, value, error) in [
+      ('domain', 12345, 'invalid or missing proof.domain'),
+      ('domain', ['verifier.example', 1], 'invalid or missing proof.domain'),
+      ('challenge', 12345, 'invalid or missing proof.challenge'),
+    ]) {
+      test('is refused, not thrown, for $field $value', () async {
+        final signed = await sign(
+          challenge: 'nonce-1',
+          domain: ['verifier.example'],
+        );
+        final proof = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        )..[field] = value;
+
+        expectRefused(
+          await verify(
+            {...signed, 'proof': proof},
+            challenge: 'nonce-1',
+            domain: ['verifier.example'],
+          ),
+          error,
+        );
+      });
+    }
+  });
 }
