@@ -98,9 +98,13 @@ class ProofValidationUtils {
   ///
   /// When [expectedProofPurpose] is given, the caller has said which purpose
   /// it verifies: the proof must claim exactly that purpose, and the key must
-  /// be listed under the matching relationship, whatever kind of document it
-  /// is. `keyAgreement` is never accepted, because a key-agreement key does
-  /// not authorise a signature.
+  /// be listed under the matching relationship. It only narrows the rules
+  /// above: a document checked as a presentation, or typed as a credential,
+  /// is refused when the expected purpose is not one its kind accepts, so a
+  /// credential keeps requiring `assertionMethod` whatever the caller
+  /// expects. Only a document that is neither may name any other purpose.
+  /// `keyAgreement` is never accepted, because a key-agreement key does not
+  /// authorise a signature.
   ///
   /// Returns the relationship, or `null` with an invalid [VerificationResult]
   /// saying why the proof is refused.
@@ -126,13 +130,31 @@ class ProofValidationUtils {
       );
     }
 
-    if (expectedProofPurpose != null) {
-      return _relationshipForExpectedPurpose(proof, expectedProofPurpose);
-    }
-
     final acceptedPurposes = isPresentation
         ? const [ProofPurpose.authentication, ProofPurpose.assertionMethod]
         : const [ProofPurpose.assertionMethod];
+
+    if (expectedProofPurpose != null) {
+      final isCredentialOrPresentation =
+          isPresentation ||
+          _documentTypes(document).contains('VerifiableCredential');
+      if (isCredentialOrPresentation &&
+          !acceptedPurposes.contains(expectedProofPurpose)) {
+        return (
+          relationship: null,
+          result: VerificationResult.invalid(
+            errors: [
+              'invalid proof purpose, a '
+                  '${isPresentation ? 'presentation' : 'credential'} '
+                  'accepts only '
+                  '${acceptedPurposes.map((purpose) => purpose.value).join(' or ')}',
+            ],
+          ),
+        );
+      }
+      return _relationshipForExpectedPurpose(proof, expectedProofPurpose);
+    }
+
     final claimedPurpose = proof['proofPurpose'];
     for (final accepted in acceptedPurposes) {
       if (claimedPurpose == accepted.value) {
@@ -270,18 +292,23 @@ class ProofValidationUtils {
     Map<String, dynamic> document,
     bool? verifiesPresentation,
   ) {
-    final type = document['type'];
-    final types = type is List
-        ? type
-        : type is String
-        ? [type]
-        : const <Object?>[];
+    final types = _documentTypes(document);
     final namesPresentation = types.contains('VerifiablePresentation');
     final namesCredential = types.contains('VerifiableCredential');
     if (namesPresentation && namesCredential) return null;
     if (verifiesPresentation == null) return namesPresentation;
     if (verifiesPresentation ? namesCredential : namesPresentation) return null;
     return verifiesPresentation;
+  }
+
+  /// The values of [document]'s `type`, which may be a string or a list.
+  static List<Object?> _documentTypes(Map<String, dynamic> document) {
+    final type = document['type'];
+    return type is List
+        ? type
+        : type is String
+        ? [type]
+        : const <Object?>[];
   }
 }
 

@@ -43,11 +43,12 @@ void main() {
   Future<Map<String, dynamic>> sign(
     Ed25519KeyPair keyPair,
     String vmId,
-    ProofPurpose proofPurpose,
-  ) async {
+    ProofPurpose proofPurpose, {
+    Object type = 'https://example.com/tasks/request/1.0',
+  }) async {
     final unsigned = <String, dynamic>{
       'id': 'urn:uuid:5f1b6c1e-6a40-4d8e-9a43-0f5a3c2d7b11',
-      'type': 'https://example.com/tasks/request/1.0',
+      'type': type,
       'issuer': did,
       'payload': {'action': 'list'},
     };
@@ -66,9 +67,11 @@ void main() {
   Future<VerificationResult> verify(
     Map<String, dynamic> signed, {
     ProofPurpose? expectedProofPurpose,
+    bool? verifiesPresentation,
   }) => DataIntegrityEddsaJcsVerifier(
     verifierDid: did,
     didResolver: resolver,
+    verifiesPresentation: verifiesPresentation,
     expectedProofPurpose: expectedProofPurpose,
   ).verify(signed);
 
@@ -146,6 +149,89 @@ void main() {
         await sign(assertKey, assertVmId, ProofPurpose.assertionMethod),
       );
       expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+  });
+
+  group('on a credential or presentation, the expected purpose only '
+      'narrows what its kind accepts', () {
+    test('a credential is refused when authentication is expected', () async {
+      final result = await verify(
+        await sign(
+          authKey,
+          authVmId,
+          ProofPurpose.authentication,
+          type: ['VerifiableCredential'],
+        ),
+        expectedProofPurpose: ProofPurpose.authentication,
+        verifiesPresentation: false,
+      );
+      expect(result.isValid, isFalse);
+      expect(
+        result.errors.join(' '),
+        contains('a credential accepts only assertionMethod'),
+      );
+    });
+
+    test('a credential verifies when assertionMethod is expected', () async {
+      final result = await verify(
+        await sign(
+          assertKey,
+          assertVmId,
+          ProofPurpose.assertionMethod,
+          type: ['VerifiableCredential'],
+        ),
+        expectedProofPurpose: ProofPurpose.assertionMethod,
+      );
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    test('a presentation is refused when capabilityInvocation is '
+        'expected', () async {
+      final result = await verify(
+        await sign(
+          invokeKey,
+          invokeVmId,
+          ProofPurpose.capabilityInvocation,
+          type: ['VerifiablePresentation'],
+        ),
+        expectedProofPurpose: ProofPurpose.capabilityInvocation,
+      );
+      expect(result.isValid, isFalse);
+      expect(
+        result.errors.join(' '),
+        contains(
+          'a presentation accepts only authentication or assertionMethod',
+        ),
+      );
+    });
+
+    test('a presentation verifies when authentication is expected', () async {
+      final result = await verify(
+        await sign(
+          authKey,
+          authVmId,
+          ProofPurpose.authentication,
+          type: ['VerifiablePresentation'],
+        ),
+        expectedProofPurpose: ProofPurpose.authentication,
+      );
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    test('a verifier for presentations refuses capabilityInvocation even on '
+        'a document not typed as one', () async {
+      final result = await verify(
+        await sign(invokeKey, invokeVmId, ProofPurpose.capabilityInvocation),
+        expectedProofPurpose: ProofPurpose.capabilityInvocation,
+        verifiesPresentation: true,
+      );
+      expect(result.isValid, isFalse);
+      expect(
+        result.errors.join(' '),
+        contains(
+          'a presentation accepts only authentication or assertionMethod',
+        ),
+      );
     });
   });
 

@@ -50,9 +50,12 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
 
   /// The proof purpose the caller verifies, when it knows it in advance:
   /// the proof must claim exactly this purpose and its key must be listed
-  /// under the matching relationship, for any kind of document. Documents
-  /// that are neither credentials nor presentations, such as a request
-  /// signed for `authentication` or `capabilityInvocation`, set it.
+  /// under the matching relationship. Documents that are neither
+  /// credentials nor presentations, such as a request signed for
+  /// `authentication` or `capabilityInvocation`, set it. It only narrows
+  /// what a credential or presentation accepts: a credential expecting
+  /// anything but `assertionMethod`, or a presentation expecting anything
+  /// but `authentication` or `assertionMethod`, is refused.
   ///
   /// **When `null`, [verifiesPresentation] decides** the accepted purposes,
   /// as it always has. `keyAgreement` is never accepted.
