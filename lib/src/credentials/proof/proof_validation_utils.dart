@@ -115,9 +115,11 @@ class ProofValidationUtils {
     bool? verifiesPresentation,
     ProofPurpose? expectedProofPurpose,
   }) {
+    final normaliseTypes = expectedProofPurpose != null;
     final isPresentation = _documentIsPresentation(
       document,
       verifiesPresentation,
+      normalise: normaliseTypes,
     );
     if (isPresentation == null) {
       return (
@@ -136,7 +138,8 @@ class ProofValidationUtils {
 
     if (expectedProofPurpose != null) {
       final isCredentialOrPresentation =
-          isPresentation || _typeNames(document, 'VerifiableCredential');
+          isPresentation ||
+          _typeNames(document, 'VerifiableCredential', normalise: true);
       if (isCredentialOrPresentation &&
           !acceptedPurposes.contains(expectedProofPurpose)) {
         return (
@@ -287,12 +290,22 @@ class ProofValidationUtils {
   /// Whether [document] is checked as a presentation: [verifiesPresentation]
   /// when given and the `type` agrees with it, otherwise what the `type`
   /// says. `null` when the type names the other kind or both kinds.
+  /// [normalise] is passed on to [_typeNames].
   static bool? _documentIsPresentation(
     Map<String, dynamic> document,
-    bool? verifiesPresentation,
-  ) {
-    final namesPresentation = _typeNames(document, 'VerifiablePresentation');
-    final namesCredential = _typeNames(document, 'VerifiableCredential');
+    bool? verifiesPresentation, {
+    required bool normalise,
+  }) {
+    final namesPresentation = _typeNames(
+      document,
+      'VerifiablePresentation',
+      normalise: normalise,
+    );
+    final namesCredential = _typeNames(
+      document,
+      'VerifiableCredential',
+      normalise: normalise,
+    );
     if (namesPresentation && namesCredential) return null;
     if (verifiesPresentation == null) return namesPresentation;
     if (verifiesPresentation ? namesCredential : namesPresentation) return null;
@@ -303,13 +316,27 @@ class ProofValidationUtils {
   /// `VerifiableCredential` and `VerifiablePresentation` terms into.
   static const _credentialsNamespace = 'https://www.w3.org/2018/credentials#';
 
-  /// Whether [document]'s `type`, a string or a list, names [term]: as the
-  /// term itself or as the full URL the credentials contexts map it to.
-  /// Values are trimmed, as the credential models trim them, so a document
-  /// those models accept as a credential is also treated as one here.
-  static bool _typeNames(Map<String, dynamic> document, String term) {
+  /// Whether [document]'s `type`, a string or a list, names [term].
+  ///
+  /// With [normalise], it also counts the full URL the credentials contexts
+  /// map the term to, and values are trimmed, as the credential models trim
+  /// them, so a document those models accept as a credential is also treated
+  /// as one here. Without it, only the exact term counts.
+  ///
+  /// Only an expected proof purpose normalises: it is what lets a document
+  /// name a purpose other than `assertionMethod` or `authentication`, so a
+  /// credential must not escape the credential rule there by a spelling of
+  /// its type. Without one, the exact match keeps the accepted documents
+  /// those of 4.5.0, which a looser match would refuse when the type also
+  /// spells the other kind of document this way.
+  static bool _typeNames(
+    Map<String, dynamic> document,
+    String term, {
+    required bool normalise,
+  }) {
     final type = document['type'];
     final values = type is List ? type : [type];
+    if (!normalise) return values.contains(term);
     final names = {term, '$_credentialsNamespace$term'};
     return values.whereType<String>().any(
       (value) => names.contains(value.trim()),

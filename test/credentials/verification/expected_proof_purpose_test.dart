@@ -449,19 +449,6 @@ void main() {
       });
     }
 
-    test('without an expected purpose or presentation flag, a document typed '
-        'with the full presentation URL gets the presentation rules', () async {
-      final result = await verify(
-        await sign(
-          authKey,
-          authVmId,
-          ProofPurpose.authentication,
-          type: ['https://www.w3.org/2018/credentials#VerifiablePresentation'],
-        ),
-      );
-      expect(result.isValid, isTrue, reason: result.errors.join(', '));
-    });
-
     test('a verifier for anything but presentations refuses a document typed '
         'with the full presentation URL', () async {
       final result = await verify(
@@ -483,4 +470,77 @@ void main() {
       );
     });
   });
+
+  group(
+    'without an expected purpose, the type matches exactly, as in 4.5.0',
+    () {
+      const credentialUrl =
+          'https://www.w3.org/2018/credentials#VerifiableCredential';
+      const presentationUrl =
+          'https://www.w3.org/2018/credentials#VerifiablePresentation';
+
+      test('a document typed only with the full presentation URL gets the '
+          'rules for anything but presentations', () async {
+        final result = await verify(
+          await sign(
+            authKey,
+            authVmId,
+            ProofPurpose.authentication,
+            type: [presentationUrl],
+          ),
+        );
+        expect(result.isValid, isFalse);
+        expect(
+          result.errors.join(' '),
+          contains('invalid proof purpose, expected assertionMethod'),
+        );
+      });
+
+      for (final (label, type, verifiesPresentation) in [
+        (
+          'a credential that also names the full presentation URL',
+          ['VerifiableCredential', presentationUrl],
+          false,
+        ),
+        (
+          'a credential that also names the presentation term with spaces',
+          ['VerifiableCredential', ' VerifiablePresentation '],
+          false,
+        ),
+        (
+          'a credential that also names the full presentation URL, with no '
+              'presentation flag',
+          ['VerifiableCredential', presentationUrl],
+          null,
+        ),
+      ]) {
+        test('$label verifies with an assertionMethod proof', () async {
+          final result = await verify(
+            await sign(
+              assertKey,
+              assertVmId,
+              ProofPurpose.assertionMethod,
+              type: type,
+            ),
+            verifiesPresentation: verifiesPresentation,
+          );
+          expect(result.isValid, isTrue, reason: result.errors.join(', '));
+        });
+      }
+
+      test('a presentation that also names the full credential URL verifies '
+          'with an authentication proof', () async {
+        final result = await verify(
+          await sign(
+            authKey,
+            authVmId,
+            ProofPurpose.authentication,
+            type: ['VerifiablePresentation', credentialUrl],
+          ),
+          verifiesPresentation: true,
+        );
+        expect(result.isValid, isTrue, reason: result.errors.join(', '));
+      });
+    },
+  );
 }
