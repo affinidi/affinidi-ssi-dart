@@ -45,16 +45,12 @@ class VpDomainChallengeVerifier implements VpVerifier {
       final proofDomain = proof.domain;
       final proofChallenge = proof.challenge;
 
-      if (allowedDomains != null && allowedDomains.isNotEmpty) {
-        final isDomainValid =
-            proofDomain != null &&
-            proofDomain.isNotEmpty &&
-            proofDomain.every(allowedDomains.contains);
-        if (!isDomainValid) {
-          return VerificationResult.invalid(
-            errors: ['invalid or missing proof.domain'],
-          );
-        }
+      if (allowedDomains != null &&
+          allowedDomains.isNotEmpty &&
+          !_isEveryDomainAllowed(proofDomain, allowedDomains)) {
+        return VerificationResult.invalid(
+          errors: ['invalid or missing proof.domain'],
+        );
       }
 
       if (expectedChallenge != null && proofChallenge != expectedChallenge) {
@@ -63,13 +59,15 @@ class VpDomainChallengeVerifier implements VpVerifier {
         );
       }
 
-      if (proofDomain != null) {
-        if (proofChallenge == null || proofChallenge.trim().isEmpty) {
-          return VerificationResult.invalid(
-            errors: ['invalid or missing proof.challenge'],
-          );
-        }
-      } else if (proofChallenge != null) {
+      final hasProofChallenge =
+          proofChallenge != null && proofChallenge.trim().isNotEmpty;
+      if (proofDomain != null && !hasProofChallenge) {
+        return VerificationResult.invalid(
+          errors: ['invalid or missing proof.challenge'],
+        );
+      }
+
+      if (proofDomain == null && proofChallenge != null) {
         return VerificationResult.invalid(
           errors: ['proof.challenge must be accompanied by proof.domain'],
         );
@@ -78,4 +76,14 @@ class VpDomainChallengeVerifier implements VpVerifier {
 
     return VerificationResult.ok();
   }
+
+  /// Whether [proofDomain] names at least one domain and every one of them is
+  /// in [allowedDomains].
+  static bool _isEveryDomainAllowed(
+    List<String>? proofDomain,
+    List<String> allowedDomains,
+  ) =>
+      proofDomain != null &&
+      proofDomain.isNotEmpty &&
+      proofDomain.every(allowedDomains.contains);
 }
