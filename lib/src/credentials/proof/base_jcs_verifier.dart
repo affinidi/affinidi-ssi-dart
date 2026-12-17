@@ -29,10 +29,12 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
-  /// [verifiesPresentation]: Whether a presentation is verified, which
-  /// decides the accepted proof purpose.
+  /// [verifiesPresentation]: Whether a presentation is verified. It decides
+  /// the accepted proof purposes when [expectedProofPurpose] is null, and
+  /// checks the document type either way.
   /// [expectedProofPurpose]: The proof purpose verified, when known in
-  /// advance; it then decides the accepted proof purpose.
+  /// advance. The proof must claim exactly it, and a credential or
+  /// presentation still accepts only the purposes its kind allows.
   BaseJcsVerifier({
     required String verifierDid,
     DateTime Function()? getNow,
