@@ -2,23 +2,22 @@ import '../../../types.dart';
 import '../models/parsed_vp.dart';
 import 'vp_verifier.dart';
 
-/// A verifier that checks domain and challenge are valid in proof
-///
-/// Delegates verification to [VpDomainChallengeVerifier]
-///
+/// A verifier that checks the domain and challenge of a presentation's
+/// proofs against the values it was given.
 ///
 /// Example:
 /// ```dart
 ///  final domainVerifier = VpDomainChallengeVerifier(domain: ['your-domain'], challenge: 'your-challenge');
 ///  final verifier = UniversalPresentationVerifier(customVerifiers: [domainVerifier]);
 ///  final verificationStatus = await verifier.verify(vp);
-///  if (!result.isValid) {
+///  if (!verificationStatus.isValid) {
 ///    print("Presentation contains invalid domain or challenge");
 ///  }
 /// ```
 class VpDomainChallengeVerifier implements VpVerifier {
   /// The domains this verifier accepts. When given, every domain in a proof
-  /// must be one of them, and a proof without a domain is refused.
+  /// must be one of them, and a proof without a domain is refused. A null or
+  /// empty list checks nothing.
   final List<String>? domain;
 
   /// The challenge this verifier issued. When given, a proof's challenge
@@ -46,8 +45,6 @@ class VpDomainChallengeVerifier implements VpVerifier {
       final proofDomain = proof.domain;
       final proofChallenge = proof.challenge;
 
-      // A domain or challenge given here must be in the proof: a proof that
-      // leaves it out is refused, not let through unchecked.
       if (allowedDomains != null && allowedDomains.isNotEmpty) {
         final isDomainValid =
             proofDomain != null &&
