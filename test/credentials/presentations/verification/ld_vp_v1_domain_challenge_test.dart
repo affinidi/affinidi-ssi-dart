@@ -8,6 +8,7 @@ import 'package:ssi/src/credentials/presentations/models/v1/vp_data_model_v1.dar
 import 'package:ssi/src/credentials/presentations/verification/vp_domain_challenge_verifier.dart';
 import 'package:ssi/src/credentials/proof/ecdsa_secp256k1_signature2019_suite.dart';
 import 'package:ssi/src/credentials/suites/universal_parser.dart';
+import 'package:ssi/src/types.dart';
 import 'package:test/test.dart';
 
 import '../../../fixtures/verifiable_credentials_data_fixtures.dart';
@@ -85,6 +86,83 @@ void main() async {
       ).verify(issuedCredential);
       expect(verificationStatus.isValid, false);
       expect(verificationStatus.errors, ['invalid or missing proof.challenge']);
+    });
+
+    Future<VerificationResult> issueAndVerify({
+      List<String>? proofDomain,
+      String? proofChallenge,
+      List<String>? domain,
+      String? challenge,
+    }) async {
+      final issued = await LdVpDm1Suite().issue(
+        unsignedData: VpDataModelV1.fromMutable(v1Vp),
+        proofGenerator: Secp256k1Signature2019Generator(
+          signer: signer,
+          domain: proofDomain,
+          challenge: proofChallenge,
+        ),
+      );
+      return VpDomainChallengeVerifier(
+        domain: domain,
+        challenge: challenge,
+      ).verify(issued);
+    }
+
+    test('should fail for a proof without domain or challenge when a '
+        'challenge is given', () async {
+      final result = await issueAndVerify(challenge: 'test-challenge');
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.challenge']);
+    });
+
+    test('should fail for a proof without domain or challenge when a domain '
+        'is given', () async {
+      final result = await issueAndVerify(domain: ['fun.com']);
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
+    });
+
+    test(
+      'should fail for an empty proof domain when a domain is given',
+      () async {
+        final result = await issueAndVerify(
+          proofDomain: [''],
+          proofChallenge: 'test-challenge',
+          domain: ['fun.com'],
+        );
+        expect(result.isValid, false);
+        expect(result.errors, ['invalid or missing proof.domain']);
+      },
+    );
+
+    test(
+      'should accept a proof domain that is one of the given domains',
+      () async {
+        final result = await issueAndVerify(
+          proofDomain: ['fun.com'],
+          proofChallenge: 'test-challenge',
+          domain: ['fun.com', 'other.com'],
+          challenge: 'test-challenge',
+        );
+        expect(result.isValid, true, reason: result.errors.join(', '));
+      },
+    );
+
+    test(
+      'should accept any domain and challenge when none are given',
+      () async {
+        final result = await issueAndVerify(
+          proofDomain: ['fun.com'],
+          proofChallenge: 'test-challenge',
+        );
+        expect(result.isValid, true, reason: result.errors.join(', '));
+      },
+    );
+
+    test('should accept a proof without domain or challenge when none are '
+        'given', () async {
+      final result = await issueAndVerify();
+      expect(result.isValid, true, reason: result.errors.join(', '));
     });
   });
 }

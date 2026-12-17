@@ -33,30 +33,35 @@ class VpDomainChallengeVerifier implements VpVerifier {
       return VerificationResult.ok();
     }
 
+    final allowedDomains = domain;
+    final expectedChallenge = challenge;
+
     for (final proof in data.proof) {
       final proofDomain = proof.domain;
       final proofChallenge = proof.challenge;
 
-      if (proofDomain != null) {
-        var isDomainValid = proofDomain.every(
-          (d) => d.trim().isNotEmpty && domain != null
-              ? domain!.contains(d)
-              : true,
-        );
-
+      // A domain or challenge given here must be in the proof: a proof that
+      // leaves it out is refused, not let through unchecked.
+      if (allowedDomains != null && allowedDomains.isNotEmpty) {
+        final isDomainValid =
+            proofDomain != null &&
+            proofDomain.isNotEmpty &&
+            proofDomain.every(allowedDomains.contains);
         if (!isDomainValid) {
           return VerificationResult.invalid(
             errors: ['invalid or missing proof.domain'],
           );
         }
+      }
 
+      if (expectedChallenge != null && proofChallenge != expectedChallenge) {
+        return VerificationResult.invalid(
+          errors: ['invalid or missing proof.challenge'],
+        );
+      }
+
+      if (proofDomain != null) {
         if (proofChallenge == null || proofChallenge.trim().isEmpty) {
-          return VerificationResult.invalid(
-            errors: ['invalid or missing proof.challenge'],
-          );
-        }
-
-        if (challenge != null && proofChallenge != challenge) {
           return VerificationResult.invalid(
             errors: ['invalid or missing proof.challenge'],
           );
