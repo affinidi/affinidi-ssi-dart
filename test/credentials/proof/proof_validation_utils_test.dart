@@ -350,6 +350,30 @@ void main() {
       });
     });
 
+    group('decodeMultibaseProofValue', () {
+      test('decodes a base58btc value', () {
+        expect(
+          ProofValidationUtils.decodeMultibaseProofValue('z2'),
+          equals([1]),
+        );
+      });
+
+      for (final value in ['', 'abc', 'z!!!', 'u!!!']) {
+        test('refuses "$value" as invalid encoding', () {
+          expect(
+            () => ProofValidationUtils.decodeMultibaseProofValue(value),
+            throwsA(
+              isA<SsiException>().having(
+                (e) => e.code,
+                'code',
+                SsiExceptionType.invalidEncoding.code,
+              ),
+            ),
+          );
+        });
+      }
+    });
+
     group('validateExpiry', () {
       final now = DateTime.utc(2030, 1, 1);
 
@@ -418,6 +442,16 @@ void main() {
           expect(result.errors, ['not authorized for assertionMethod']);
         },
       );
+
+      test('is invalid for a proof value that cannot be decoded', () async {
+        final result = await run(
+          () async => throw SsiException(
+            message: 'proof value is not valid multibase',
+            code: SsiExceptionType.invalidEncoding.code,
+          ),
+        );
+        expect(result.errors, ['proof value is not valid multibase']);
+      });
 
       test('rethrows other failures such as DID resolution', () async {
         await expectLater(

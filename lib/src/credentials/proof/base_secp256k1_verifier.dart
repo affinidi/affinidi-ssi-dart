@@ -295,20 +295,14 @@ Future<bool> verifyJws(
   if (jws.contains('..')) {
     final parts = jws.split('..');
     if (parts.length != 2) {
-      throw SsiException(
-        message: 'Invalid detached JWS format',
-        code: SsiExceptionType.other.code,
-      );
+      throw _malformedJws('Invalid detached JWS format');
     }
     encodedHeader = parts[0];
     encodedSignature = parts[1];
   } else {
     final parts = jws.split('.');
     if (parts.length != 3) {
-      throw SsiException(
-        message: 'Invalid JWS compact serialization',
-        code: SsiExceptionType.other.code,
-      );
+      throw _malformedJws('Invalid JWS compact serialization');
     }
     encodedHeader = parts[0];
     encodedPayloadFromJws = parts[1];
@@ -316,9 +310,15 @@ Future<bool> verifyJws(
   }
 
   // 2) Decode header
-  final headerBytes = base64UrlNoPadDecode(encodedHeader);
-  final headerJson = utf8.decode(headerBytes);
-  final header = json.decode(headerJson) as Map<String, dynamic>;
+  final Object? decodedHeader;
+  try {
+    decodedHeader = json.decode(
+      utf8.decode(base64UrlNoPadDecode(encodedHeader)),
+    );
+  } on FormatException catch (e) {
+    throw _malformedJws('JWS header is not base64url JSON: ${e.message}');
+  }
+  final header = decodedHeader as Map<String, dynamic>;
 
   // 3) Validate alg
   final alg = header['alg'] as String?;
@@ -404,7 +404,12 @@ Future<bool> verifyJws(
   }
 
   // 7) Decode signature bytes
-  Uint8List signature = base64UrlNoPadDecode(encodedSignature);
+  final Uint8List signature;
+  try {
+    signature = base64UrlNoPadDecode(encodedSignature);
+  } on FormatException catch (e) {
+    throw _malformedJws('JWS signature is not base64url: ${e.message}');
+  }
 
   // 8) Create verifier
   final verifier = await DidVerifier.create(
@@ -440,6 +445,12 @@ Future<bool> verifyJws(
   // If we reach here, all verification attempts failed
   return false;
 }
+
+/// The JWS comes from the document being verified, so a malformed one is
+/// reported with [SsiExceptionType.invalidEncoding], which
+/// [ProofValidationUtils.signatureResult] turns into an invalid proof.
+SsiException _malformedJws(String message) =>
+    SsiException(message: message, code: SsiExceptionType.invalidEncoding.code);
 
 // Helper: convert ASN.1 DER encoded ECDSA signature -> P1363 r||s
 Uint8List _derToP1363(Uint8List der, int coordinateLength) {

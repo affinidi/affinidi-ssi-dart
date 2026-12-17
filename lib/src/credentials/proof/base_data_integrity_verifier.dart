@@ -6,7 +6,6 @@ import 'package:json_ld_processor/json_ld_processor.dart';
 import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
-import '../../did/public_key_utils.dart';
 import '../../digest_utils.dart';
 import '../../exceptions/json_ld_exception.dart';
 import '../../exceptions/ssi_exception.dart';
@@ -325,7 +324,7 @@ Future<bool> verifyDataIntegritySignature(
   DidResolver? didResolver,
   VerificationRelationship? relationship,
 }) async {
-  final signature = multiBaseToUint8List(proofValue);
+  final signature = ProofValidationUtils.decodeMultibaseProofValue(proofValue);
 
   final expectedSchemes = cryptosuiteToScheme[cryptosuite];
   if (expectedSchemes == null || expectedSchemes.isEmpty) {

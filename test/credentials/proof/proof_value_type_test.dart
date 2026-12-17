@@ -23,6 +23,12 @@ void main() {
     'a map': {'value': 'z123'},
     'a list': ['z123'],
   };
+  const malformedMultibase = <String, String>{
+    'empty': '',
+    'without a multibase prefix': 'abc',
+    'not base58': 'z!!!',
+    'not base64url': 'u!!!',
+  };
 
   group('DataIntegrityEddsaJcsVerifier', () {
     const did = 'did:web:signer.example.com';
@@ -99,6 +105,22 @@ void main() {
       });
     }
 
+    for (final MapEntry(key: label, value: value)
+        in malformedMultibase.entries) {
+      test('refuses a proofValue that is $label', () async {
+        final signed = await sign();
+        final proof = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+        proof['proofValue'] = value;
+
+        final result = await verify({...signed, 'proof': proof});
+
+        expect(result.isValid, isFalse);
+        expect(result.errors.single, contains('requires valid multibase'));
+      });
+    }
+
     test('still reports a missing proofValue as missing', () async {
       final signed = await sign();
       final proof = Map<String, dynamic>.of(
@@ -110,6 +132,71 @@ void main() {
       expect(result.isValid, isFalse);
       expect(result.errors, contains('missing proofValue'));
     });
+  });
+
+  group('DataIntegrityEddsaRdfcVerifier', () {
+    const did = 'did:web:rdfc-signer.example.com';
+    const vmId = '$did#key-1';
+    final keyPair = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 2));
+    final resolver = _StaticResolver(
+      DidWeb.generateDocument(
+        did: did,
+        verificationMethodIds: [vmId],
+        publicKeys: [keyPair.publicKey],
+        relationships: {
+          VerificationRelationship.assertionMethod: [vmId],
+        },
+        serviceEndpoints: [],
+      ),
+    );
+
+    Future<Map<String, dynamic>> sign() async {
+      final unsigned = <String, dynamic>{
+        '@context': ['https://www.w3.org/ns/credentials/v2'],
+        'type': ['VerifiableCredential'],
+        'issuer': did,
+        'credentialSubject': {'id': 'did:example:subject'},
+      };
+      final proof = await DataIntegrityEddsaRdfcGenerator(
+        signer: DidSigner(
+          did: did,
+          didKeyId: vmId,
+          keyPair: keyPair,
+          signatureScheme: SignatureScheme.ed25519,
+        ),
+      ).generate(unsigned);
+      return {...unsigned, 'proof': proof.toJson()};
+    }
+
+    Future<VerificationResult> verify(Map<String, dynamic> signed) =>
+        DataIntegrityEddsaRdfcVerifier(
+          issuerDid: did,
+          didResolver: resolver,
+        ).verify(signed);
+
+    test('verifies the proof as signed', () async {
+      final result = await verify(await sign());
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    for (final MapEntry(key: label, value: value)
+        in malformedMultibase.entries) {
+      test('refuses a proofValue that is $label', () async {
+        final signed = await sign();
+        final proof = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+        proof['proofValue'] = value;
+
+        final result = await verify({...signed, 'proof': proof});
+
+        expect(result.isValid, isFalse);
+        expect(
+          result.errors.single,
+          startsWith('proof value is not valid multibase'),
+        );
+      });
+    }
   });
 
   group('Secp256k1Signature2019Verifier', () {
@@ -185,6 +272,30 @@ void main() {
 
         expect(result.isValid, isFalse);
         expect(result.errors, contains('invalid jws'));
+      });
+    }
+
+    const malformedJws = <String, String>{
+      'empty': '',
+      'not a JWS': 'abc',
+      'two compact parts': 'a.b',
+      'more than one detached separator': 'a..b..c',
+      'a header that is not base64url': '!!!..AAAA',
+      'a header that is not JSON': 'bm90IGpzb24..AAAA',
+      'a signature that is not base64url': 'eyJhbGciOiJFUzI1NksifQ..!!!',
+    };
+    for (final MapEntry(key: label, value: value) in malformedJws.entries) {
+      test('refuses a jws that is $label', () async {
+        final signed = await sign();
+        final proof = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+        proof['jws'] = value;
+
+        final result = await verify({...signed, 'proof': proof});
+
+        expect(result.isValid, isFalse);
+        expect(result.errors, hasLength(1));
       });
     }
 
