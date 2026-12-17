@@ -138,7 +138,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         return VerificationResult.invalid(errors: ['missing $proofValueField']);
       }
       // The proof comes from the document being verified, so its value may
-      // be any JSON type; anything but a string is refused, not cast.
+      // be any JSON type.
       if (originalProofValue is! String) {
         return VerificationResult.invalid(errors: ['invalid $proofValueField']);
       }
