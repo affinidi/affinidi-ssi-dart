@@ -384,4 +384,103 @@ void main() {
       );
     });
   });
+
+  group('a type given as the full URL or with spaces counts the same', () {
+    for (final (label, type) in [
+      (
+        'the full credential URL',
+        'https://www.w3.org/2018/credentials#VerifiableCredential',
+      ),
+      ('the credential term with spaces', ' VerifiableCredential '),
+    ]) {
+      test('a credential typed with $label is refused when authentication is '
+          'expected', () async {
+        final result = await verify(
+          await sign(
+            authKey,
+            authVmId,
+            ProofPurpose.authentication,
+            type: [type],
+          ),
+          expectedProofPurpose: ProofPurpose.authentication,
+        );
+        expect(result.isValid, isFalse);
+        expect(
+          result.errors.join(' '),
+          contains('a credential accepts only assertionMethod'),
+        );
+      });
+
+      test('a credential typed with $label verifies when assertionMethod is '
+          'expected', () async {
+        final result = await verify(
+          await sign(
+            assertKey,
+            assertVmId,
+            ProofPurpose.assertionMethod,
+            type: [type],
+          ),
+          expectedProofPurpose: ProofPurpose.assertionMethod,
+        );
+        expect(result.isValid, isTrue, reason: result.errors.join(', '));
+      });
+    }
+
+    for (final (label, type) in [
+      (
+        'the full presentation URL',
+        'https://www.w3.org/2018/credentials#VerifiablePresentation',
+      ),
+      ('the presentation term with spaces', ' VerifiablePresentation '),
+    ]) {
+      test('a verifier for presentations accepts a presentation typed with '
+          '$label when authentication is expected', () async {
+        final result = await verify(
+          await sign(
+            authKey,
+            authVmId,
+            ProofPurpose.authentication,
+            type: [type],
+          ),
+          expectedProofPurpose: ProofPurpose.authentication,
+          verifiesPresentation: true,
+        );
+        expect(result.isValid, isTrue, reason: result.errors.join(', '));
+      });
+    }
+
+    test('without an expected purpose or presentation flag, a document typed '
+        'with the full presentation URL gets the presentation rules', () async {
+      final result = await verify(
+        await sign(
+          authKey,
+          authVmId,
+          ProofPurpose.authentication,
+          type: ['https://www.w3.org/2018/credentials#VerifiablePresentation'],
+        ),
+      );
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    test('a verifier for anything but presentations refuses a document typed '
+        'with the full presentation URL', () async {
+      final result = await verify(
+        await sign(
+          authKey,
+          authVmId,
+          ProofPurpose.authentication,
+          type: ['https://www.w3.org/2018/credentials#VerifiablePresentation'],
+        ),
+        expectedProofPurpose: ProofPurpose.authentication,
+        verifiesPresentation: false,
+      );
+      expect(result.isValid, isFalse);
+      expect(
+        result.errors.join(' '),
+        contains(
+          'document type does not match the kind of document being verified',
+        ),
+      );
+    });
+  });
 }

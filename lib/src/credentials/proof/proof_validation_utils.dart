@@ -136,8 +136,7 @@ class ProofValidationUtils {
 
     if (expectedProofPurpose != null) {
       final isCredentialOrPresentation =
-          isPresentation ||
-          _documentTypes(document).contains('VerifiableCredential');
+          isPresentation || _typeNames(document, 'VerifiableCredential');
       if (isCredentialOrPresentation &&
           !acceptedPurposes.contains(expectedProofPurpose)) {
         return (
@@ -292,23 +291,29 @@ class ProofValidationUtils {
     Map<String, dynamic> document,
     bool? verifiesPresentation,
   ) {
-    final types = _documentTypes(document);
-    final namesPresentation = types.contains('VerifiablePresentation');
-    final namesCredential = types.contains('VerifiableCredential');
+    final namesPresentation = _typeNames(document, 'VerifiablePresentation');
+    final namesCredential = _typeNames(document, 'VerifiableCredential');
     if (namesPresentation && namesCredential) return null;
     if (verifiesPresentation == null) return namesPresentation;
     if (verifiesPresentation ? namesCredential : namesPresentation) return null;
     return verifiesPresentation;
   }
 
-  /// The values of [document]'s `type`, which may be a string or a list.
-  static List<Object?> _documentTypes(Map<String, dynamic> document) {
+  /// The namespace the VC Data Model 1.1 and 2.0 contexts map the
+  /// `VerifiableCredential` and `VerifiablePresentation` terms into.
+  static const _credentialsNamespace = 'https://www.w3.org/2018/credentials#';
+
+  /// Whether [document]'s `type`, a string or a list, names [term]: as the
+  /// term itself or as the full URL the credentials contexts map it to.
+  /// Values are trimmed, as the credential models trim them, so a document
+  /// those models accept as a credential is also treated as one here.
+  static bool _typeNames(Map<String, dynamic> document, String term) {
     final type = document['type'];
-    return type is List
-        ? type
-        : type is String
-        ? [type]
-        : const <Object?>[];
+    final values = type is List ? type : [type];
+    final names = {term, '$_credentialsNamespace$term'};
+    return values.whereType<String>().any(
+      (value) => names.contains(value.trim()),
+    );
   }
 }
 
