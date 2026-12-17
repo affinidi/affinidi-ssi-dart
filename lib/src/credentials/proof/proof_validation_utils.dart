@@ -93,20 +93,12 @@ class ProofValidationUtils {
     List<String>? domain,
     String? challenge,
   }) {
-    if (domain != null && domain.isNotEmpty) {
-      final proofDomain = proof['domain'];
-      final proofDomains = proofDomain is String
-          ? [proofDomain]
-          : proofDomain is List
-          ? proofDomain
-          : const <Object?>[];
-      final expected = domain.toSet();
-      final actual = proofDomains.toSet();
-      if (actual.length != expected.length || !actual.containsAll(expected)) {
-        return VerificationResult.invalid(
-          errors: ['invalid or missing proof.domain'],
-        );
-      }
+    if (domain != null &&
+        domain.isNotEmpty &&
+        !_holdsSameStrings(proof['domain'], domain)) {
+      return VerificationResult.invalid(
+        errors: ['invalid or missing proof.domain'],
+      );
     }
     if (challenge != null && proof['challenge'] != challenge) {
       return VerificationResult.invalid(
@@ -114,6 +106,19 @@ class ProofValidationUtils {
       );
     }
     return VerificationResult.ok();
+  }
+
+  /// Whether [proofDomain], a string or a list, holds exactly the strings in
+  /// [domain], in any order.
+  static bool _holdsSameStrings(Object? proofDomain, List<String> domain) {
+    final proofDomains = proofDomain is String
+        ? [proofDomain]
+        : proofDomain is List
+        ? proofDomain
+        : const <Object?>[];
+    final expected = domain.toSet();
+    final actual = proofDomains.toSet();
+    return actual.length == expected.length && actual.containsAll(expected);
   }
 
   /// Decides which verification relationship the key behind [proof] must
