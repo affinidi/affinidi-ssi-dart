@@ -318,15 +318,15 @@ Future<bool> verifyJws(
   } on FormatException catch (e) {
     throw _malformedJws('JWS header is not base64url JSON: ${e.message}');
   }
-  final header = decodedHeader as Map<String, dynamic>;
+  if (decodedHeader is! Map<String, dynamic>) {
+    throw _malformedJws('JWS header is not a JSON object');
+  }
+  final header = decodedHeader;
 
   // 3) Validate alg
-  final alg = header['alg'] as String?;
-  if (alg == null) {
-    throw SsiException(
-      message: 'Missing alg in JWS header',
-      code: SsiExceptionType.other.code,
-    );
+  final alg = header['alg'];
+  if (alg is! String) {
+    throw _malformedJws('Missing or invalid alg in JWS header');
   }
   if (alg != 'ES256K' && alg != 'ES256K-R') {
     // ES256K-R (recovery) is sometimes used by some suites; accept if you support it.
@@ -358,8 +358,11 @@ Future<bool> verifyJws(
   }
 
   // 5) kid/verification method check (tighten matching)
-  final headerKid = header['kid'] as String?;
-  if (headerKid != null) {
+  final headerKid = header['kid'];
+  if (headerKid != null && headerKid is! String) {
+    throw _malformedJws('Invalid kid in JWS header');
+  }
+  if (headerKid is String) {
     final expectedKid = verificationMethod.toString();
     final expectedFragment = expectedKid.contains('#')
         ? expectedKid.split('#').last

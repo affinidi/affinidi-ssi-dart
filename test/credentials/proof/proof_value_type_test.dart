@@ -283,6 +283,15 @@ void main() {
       'a header that is not base64url': '!!!..AAAA',
       'a header that is not JSON': 'bm90IGpzb24..AAAA',
       'a signature that is not base64url': 'eyJhbGciOiJFUzI1NksifQ..!!!',
+      // [1]
+      'a header that is a JSON array': 'WzFd..AAAA',
+      // {}
+      'a header without alg': 'e30..AAAA',
+      // {"alg":5}
+      'a header whose alg is a number': 'eyJhbGciOjV9..AAAA',
+      // {"alg":"ES256K","kid":5}
+      'a header whose kid is a number':
+          'eyJhbGciOiJFUzI1NksiLCJraWQiOjV9..AAAA',
     };
     for (final MapEntry(key: label, value: value) in malformedJws.entries) {
       test('refuses a jws that is $label', () async {
