@@ -91,12 +91,17 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   }) async {
     try {
       final copy = Map.of(document);
-      final proof = copy.remove('proof');
+      final documentProof = copy.remove('proof');
 
-      final validationResult = _validateProofStructure(proof);
+      final validationResult = _validateProofStructure(documentProof);
       if (!validationResult.isValid) {
         return validationResult;
       }
+      // Verification removes the proof value and adds fields to the proof it
+      // works on, so it works on a copy and leaves the caller's map as it was.
+      final proof = Map<String, dynamic>.of(
+        documentProof as Map<String, dynamic>,
+      );
 
       final purposeCheck = ProofValidationUtils.relationshipForProofPurpose(
         document,

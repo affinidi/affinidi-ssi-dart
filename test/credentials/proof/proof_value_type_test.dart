@@ -67,6 +67,23 @@ void main() {
       expect(result.isValid, isTrue, reason: result.errors.join(', '));
     });
 
+    test(
+      'leaves the caller\'s document unchanged, so it verifies again',
+      () async {
+        final signed = await sign();
+        final proofBefore = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+
+        final first = await verify(signed);
+        final second = await verify(signed);
+
+        expect(first.isValid, isTrue, reason: first.errors.join(', '));
+        expect(second.isValid, isTrue, reason: second.errors.join(', '));
+        expect(signed['proof'], equals(proofBefore));
+      },
+    );
+
     for (final MapEntry(key: label, value: value) in malformedValues.entries) {
       test('refuses a proofValue that is $label', () async {
         final signed = await sign();
@@ -138,6 +155,23 @@ void main() {
       final result = await verify(await sign());
       expect(result.isValid, isTrue, reason: result.errors.join(', '));
     });
+
+    test(
+      'leaves the caller\'s document unchanged, so it verifies again',
+      () async {
+        final signed = await sign();
+        final proofBefore = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+
+        final first = await verify(signed);
+        final second = await verify(signed);
+
+        expect(first.isValid, isTrue, reason: first.errors.join(', '));
+        expect(second.isValid, isTrue, reason: second.errors.join(', '));
+        expect(signed['proof'], equals(proofBefore));
+      },
+    );
 
     for (final MapEntry(key: label, value: value) in malformedValues.entries) {
       test('refuses a jws that is $label', () async {
