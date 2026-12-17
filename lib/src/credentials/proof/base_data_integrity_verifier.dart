@@ -141,8 +141,12 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       }
 
       final originalProofValue = proof.remove(proofValueField);
-      if (originalProofValue == null) {
-        return VerificationResult.invalid(errors: ['missing $proofValueField']);
+      // The proof comes from the document being verified, so its value may
+      // be any JSON type; anything but a string is refused, not cast.
+      if (originalProofValue is! String) {
+        return VerificationResult.invalid(
+          errors: ['invalid or missing $proofValueField'],
+        );
       }
 
       // Prepare proof for verification (subclasses handle cryptosuite-specific preparation)
@@ -185,7 +189,7 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       return await ProofValidationUtils.signatureResult(
         relationship,
         () => verifySignature(
-          originalProofValue as String,
+          originalProofValue,
           issuerDid,
           verificationMethod,
           hash,

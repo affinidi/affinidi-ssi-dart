@@ -1,0 +1,145 @@
+import 'dart:typed_data';
+
+import 'package:ssi/ssi.dart';
+import 'package:test/test.dart';
+
+class _StaticResolver implements DidResolver {
+  _StaticResolver(this.document);
+
+  final DidDocument document;
+
+  @override
+  Future<DidDocument> resolveDid(String did) async {
+    if (did != document.id) throw SsiException(message: did, code: 'test');
+    return document;
+  }
+}
+
+/// The proof value comes from the document being verified, so a verifier
+/// must refuse one that is not a string rather than throw on it.
+void main() {
+  const malformedValues = <String, Object>{
+    'a number': 12345,
+    'a map': {'value': 'z123'},
+    'a list': ['z123'],
+  };
+
+  group('DataIntegrityEddsaJcsVerifier', () {
+    const did = 'did:web:signer.example.com';
+    const vmId = '$did#key-1';
+    final keyPair = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 1));
+    final resolver = _StaticResolver(
+      DidWeb.generateDocument(
+        did: did,
+        verificationMethodIds: [vmId],
+        publicKeys: [keyPair.publicKey],
+        relationships: {
+          VerificationRelationship.assertionMethod: [vmId],
+        },
+        serviceEndpoints: [],
+      ),
+    );
+
+    Future<Map<String, dynamic>> sign() async {
+      final unsigned = <String, dynamic>{
+        'type': 'https://example.com/document/1.0',
+        'issuer': did,
+      };
+      final proof = await DataIntegrityEddsaJcsGenerator(
+        signer: DidSigner(
+          did: did,
+          didKeyId: vmId,
+          keyPair: keyPair,
+          signatureScheme: SignatureScheme.ed25519,
+        ),
+      ).generate(unsigned);
+      return {...unsigned, 'proof': proof.toJson()};
+    }
+
+    Future<VerificationResult> verify(Map<String, dynamic> signed) =>
+        DataIntegrityEddsaJcsVerifier(
+          verifierDid: did,
+          didResolver: resolver,
+        ).verify(signed);
+
+    test('verifies the proof as signed', () async {
+      final result = await verify(await sign());
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    for (final MapEntry(key: label, value: value) in malformedValues.entries) {
+      test('refuses a proofValue that is $label', () async {
+        final signed = await sign();
+        final proof = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+        proof['proofValue'] = value;
+
+        final result = await verify({...signed, 'proof': proof});
+
+        expect(result.isValid, isFalse);
+        expect(result.errors, contains('invalid or missing proofValue'));
+      });
+    }
+  });
+
+  group('Secp256k1Signature2019Verifier', () {
+    const did = 'did:web:secp-signer.example.com';
+    const vmId = '$did#key-1';
+    final (keyPair, _) = Secp256k1KeyPair.generate();
+    final resolver = _StaticResolver(
+      DidWeb.generateDocument(
+        did: did,
+        verificationMethodIds: [vmId],
+        publicKeys: [keyPair.publicKey],
+        relationships: {
+          VerificationRelationship.assertionMethod: [vmId],
+        },
+        serviceEndpoints: [],
+      ),
+    );
+
+    Future<Map<String, dynamic>> sign() async {
+      final unsigned = <String, dynamic>{
+        '@context': {'@vocab': 'https://example.com/document#'},
+        'type': 'Document',
+        'issuer': did,
+      };
+      final proof = await Secp256k1Signature2019Generator(
+        signer: DidSigner(
+          did: did,
+          didKeyId: vmId,
+          keyPair: keyPair,
+          signatureScheme: SignatureScheme.ecdsa_secp256k1_sha256,
+        ),
+      ).generate(unsigned);
+      return {...unsigned, 'proof': proof.toJson()};
+    }
+
+    Future<VerificationResult> verify(Map<String, dynamic> signed) =>
+        Secp256k1Signature2019Verifier(
+          issuerDid: did,
+          didResolver: resolver,
+        ).verify(signed);
+
+    test('verifies the proof as signed', () async {
+      final result = await verify(await sign());
+      expect(result.isValid, isTrue, reason: result.errors.join(', '));
+    });
+
+    for (final MapEntry(key: label, value: value) in malformedValues.entries) {
+      test('refuses a jws that is $label', () async {
+        final signed = await sign();
+        final proof = Map<String, dynamic>.of(
+          signed['proof'] as Map<String, dynamic>,
+        );
+        proof['jws'] = value;
+
+        final result = await verify({...signed, 'proof': proof});
+
+        expect(result.isValid, isFalse);
+        expect(result.errors, contains('invalid or missing jws'));
+      });
+    }
+  });
+}
