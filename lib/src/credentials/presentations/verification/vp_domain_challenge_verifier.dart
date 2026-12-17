@@ -17,10 +17,16 @@ import 'vp_verifier.dart';
 ///  }
 /// ```
 class VpDomainChallengeVerifier implements VpVerifier {
-  /// Domain against which vp need to be verified
+  /// The domains this verifier accepts. When given, every domain in a proof
+  /// must be one of them, and a proof without a domain is refused.
   final List<String>? domain;
 
-  /// Challenge against which vp need to be verified
+  /// The challenge this verifier issued. When given, a proof's challenge
+  /// must equal it, and a proof without one is refused.
+  ///
+  /// The verifier only compares the two: issuing a fresh challenge for each
+  /// request and refusing one already used is the caller's job, and is what
+  /// keeps a captured proof from being replayed.
   final String? challenge;
 
   /// Creates a [VpDomainChallengeVerifier].
