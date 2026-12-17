@@ -112,7 +112,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       final relationship = purposeCheck.relationship;
       if (relationship == null) return purposeCheck.result;
 
-      final expiryResult = _validateExpiry(proof, getNow());
+      final expiryResult = ProofValidationUtils.validateExpiry(proof, getNow());
       if (!expiryResult.isValid) {
         return expiryResult;
       }
@@ -230,14 +230,6 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       proof,
       expectedProofType,
     );
-  }
-
-  VerificationResult _validateExpiry(Map<String, dynamic> proof, DateTime now) {
-    final expires = proof['expires'];
-    if (expires != null && now.isAfter(expires as DateTime)) {
-      return VerificationResult.invalid(errors: ['Not valid proof']);
-    }
-    return VerificationResult.ok();
   }
 }
 

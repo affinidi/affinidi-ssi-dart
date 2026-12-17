@@ -80,6 +80,37 @@ class ProofValidationUtils {
     return validateProofTypeMatch(proofType, expectedProofType);
   }
 
+  /// Checks the proof's optional `expires` against [now].
+  ///
+  /// The proof comes from the document being verified, so `expires` is
+  /// usually the ISO 8601 string the generator wrote; a [DateTime] is
+  /// accepted too. Any other value is refused rather than cast.
+  static VerificationResult validateExpiry(
+    Map<String, dynamic> proof,
+    DateTime now,
+  ) {
+    final expires = proof['expires'];
+    if (expires == null) return VerificationResult.ok();
+
+    final DateTime expiryDate;
+    if (expires is DateTime) {
+      expiryDate = expires;
+    } else if (expires is String) {
+      final parsed = DateTime.tryParse(expires);
+      if (parsed == null) {
+        return VerificationResult.invalid(errors: ['invalid expires format']);
+      }
+      expiryDate = parsed;
+    } else {
+      return VerificationResult.invalid(errors: ['invalid expires type']);
+    }
+
+    if (now.isAfter(expiryDate)) {
+      return VerificationResult.invalid(errors: ['proof has expired']);
+    }
+    return VerificationResult.ok();
+  }
+
   /// Decides which verification relationship the key behind [proof] must
   /// hold, from the proof purpose it claims.
   ///

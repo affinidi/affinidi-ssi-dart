@@ -350,6 +350,43 @@ void main() {
       });
     });
 
+    group('validateExpiry', () {
+      final now = DateTime.utc(2030, 1, 1);
+
+      VerificationResult check(Object? expires) =>
+          ProofValidationUtils.validateExpiry({'expires': expires}, now);
+
+      test('accepts a proof without expires', () {
+        expect(ProofValidationUtils.validateExpiry({}, now).isValid, isTrue);
+      });
+
+      test('accepts an ISO 8601 string in the future', () {
+        expect(check('2099-01-01T00:00:00Z').isValid, isTrue);
+      });
+
+      test('accepts a DateTime in the future', () {
+        expect(check(DateTime.utc(2099)).isValid, isTrue);
+      });
+
+      test('refuses an ISO 8601 string in the past', () {
+        expect(check('2000-01-01T00:00:00Z').errors, ['proof has expired']);
+      });
+
+      test('refuses a DateTime in the past', () {
+        expect(check(DateTime.utc(2000)).errors, ['proof has expired']);
+      });
+
+      test('refuses a string that is not a date', () {
+        expect(check('tomorrow').errors, ['invalid expires format']);
+      });
+
+      for (final value in <Object>[5, true, <String>[], <String, Object>{}]) {
+        test('refuses expires of type ${value.runtimeType}', () {
+          expect(check(value).errors, ['invalid expires type']);
+        });
+      }
+    });
+
     group('signatureResult', () {
       Future<VerificationResult> run(Future<bool> Function() verify) =>
           ProofValidationUtils.signatureResult(

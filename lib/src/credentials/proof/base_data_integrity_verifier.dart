@@ -115,7 +115,7 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       final relationship = purposeCheck.relationship;
       if (relationship == null) return purposeCheck.result;
 
-      final expiryResult = _validateExpiry(proof, getNow());
+      final expiryResult = ProofValidationUtils.validateExpiry(proof, getNow());
       if (!expiryResult.isValid) {
         return expiryResult;
       }
@@ -259,29 +259,6 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       );
     }
 
-    return VerificationResult.ok();
-  }
-
-  VerificationResult _validateExpiry(Map<String, dynamic> proof, DateTime now) {
-    final expires = proof['expires'];
-    if (expires != null) {
-      DateTime expiryDate;
-      if (expires is String) {
-        try {
-          expiryDate = DateTime.parse(expires);
-        } catch (e) {
-          return VerificationResult.invalid(errors: ['invalid expires format']);
-        }
-      } else if (expires is DateTime) {
-        expiryDate = expires;
-      } else {
-        return VerificationResult.invalid(errors: ['invalid expires type']);
-      }
-
-      if (now.isAfter(expiryDate)) {
-        return VerificationResult.invalid(errors: ['proof has expired']);
-      }
-    }
     return VerificationResult.ok();
   }
 
