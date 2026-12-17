@@ -257,5 +257,11 @@ void main() {
       expectedProofPurpose: ProofPurpose.authentication,
     ).verify({...unsigned, 'proof': proof.toJson()});
     expect(result.isValid, isFalse);
+    expect(
+      result.errors.join(' '),
+      contains(
+        'document type does not match the kind of document being verified',
+      ),
+    );
   });
 }
