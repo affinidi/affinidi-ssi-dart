@@ -226,6 +226,16 @@ void _domainAndChallengeTests(_Sign sign, _Verify verify) {
       );
     });
 
+    test('a proof for fewer domains than given is refused', () async {
+      expectRefused(
+        await verify(
+          await sign(domain: ['verifier.example']),
+          domain: ['verifier.example', 'other.example'],
+        ),
+        'invalid or missing proof.domain',
+      );
+    });
+
     test('an empty domain list checks nothing', () async {
       expectValid(await verify(await sign(), domain: []));
     });

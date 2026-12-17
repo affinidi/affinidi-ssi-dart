@@ -191,5 +191,16 @@ void main() async {
       expect(result.isValid, false);
       expect(result.errors, ['invalid or missing proof.challenge']);
     });
+
+    test('should fail for a proof with a domain but no challenge', () async {
+      final result = await issueAndVerify(proofDomain: ['fun.com']);
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.challenge']);
+    });
+
+    test('should check nothing when an empty domain list is given', () async {
+      final result = await issueAndVerify(domain: []);
+      expect(result.isValid, true, reason: result.errors.join(', '));
+    });
   });
 }
