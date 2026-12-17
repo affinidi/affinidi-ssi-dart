@@ -123,6 +123,14 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
         return expiryResult;
       }
 
+      final domainAndChallengeResult =
+          ProofValidationUtils.validateDomainAndChallenge(
+            proof,
+            domain: domain,
+            challenge: challenge,
+          );
+      if (!domainAndChallengeResult.isValid) return domainAndChallengeResult;
+
       final Uri verificationMethod;
       try {
         verificationMethod = Uri.parse(proof['verificationMethod'] as String);
