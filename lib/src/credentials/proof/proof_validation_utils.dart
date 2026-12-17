@@ -80,6 +80,42 @@ class ProofValidationUtils {
     return validateProofTypeMatch(proofType, expectedProofType);
   }
 
+  /// Checks the proof's `domain` and `challenge` against the values the
+  /// verifier was given, as steps 6 and 7 of VC Data Integrity "Verify
+  /// Proof" require.
+  ///
+  /// When [domain] is given, `proof.domain` (a string or a list of strings)
+  /// must hold exactly the same strings, in any order. When [challenge] is
+  /// given, `proof.challenge` must equal it. A value the verifier was not
+  /// given, or an empty [domain], is not checked.
+  static VerificationResult validateDomainAndChallenge(
+    Map<String, dynamic> proof, {
+    List<String>? domain,
+    String? challenge,
+  }) {
+    if (domain != null && domain.isNotEmpty) {
+      final proofDomain = proof['domain'];
+      final proofDomains = proofDomain is String
+          ? [proofDomain]
+          : proofDomain is List
+          ? proofDomain
+          : const <Object?>[];
+      final expected = domain.toSet();
+      final actual = proofDomains.toSet();
+      if (actual.length != expected.length || !actual.containsAll(expected)) {
+        return VerificationResult.invalid(
+          errors: ['invalid or missing proof.domain'],
+        );
+      }
+    }
+    if (challenge != null && proof['challenge'] != challenge) {
+      return VerificationResult.invalid(
+        errors: ['invalid or missing proof.challenge'],
+      );
+    }
+    return VerificationResult.ok();
+  }
+
   /// Decides which verification relationship the key behind [proof] must
   /// hold, from the proof purpose it claims.
   ///

@@ -115,6 +115,14 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
         return expiryResult;
       }
 
+      final domainAndChallengeResult =
+          ProofValidationUtils.validateDomainAndChallenge(
+            proof,
+            domain: domain,
+            challenge: challenge,
+          );
+      if (!domainAndChallengeResult.isValid) return domainAndChallengeResult;
+
       // Subclasses handle cryptosuite-specific validation
       final cryptosuiteValidationResult = await validateCryptosuite(
         document,
