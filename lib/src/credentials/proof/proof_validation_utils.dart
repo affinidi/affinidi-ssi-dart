@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../did/did_document/did_document.dart';
 import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
+import '../../did/public_key_utils.dart';
 import '../../did/universal_did_resolver.dart';
 import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
@@ -78,6 +80,37 @@ class ProofValidationUtils {
     }
 
     return validateProofTypeMatch(proofType, expectedProofType);
+  }
+
+  /// Checks the proof's optional `expires` against [now].
+  ///
+  /// The proof comes from the document being verified, so `expires` is
+  /// usually the ISO 8601 string the generator wrote; a [DateTime] is
+  /// accepted too. Any other value is refused rather than cast.
+  static VerificationResult validateExpiry(
+    Map<String, dynamic> proof,
+    DateTime now,
+  ) {
+    final expires = proof['expires'];
+    if (expires == null) return VerificationResult.ok();
+
+    final DateTime expiryDate;
+    if (expires is DateTime) {
+      expiryDate = expires;
+    } else if (expires is String) {
+      final parsed = DateTime.tryParse(expires);
+      if (parsed == null) {
+        return VerificationResult.invalid(errors: ['invalid expires format']);
+      }
+      expiryDate = parsed;
+    } else {
+      return VerificationResult.invalid(errors: ['invalid expires type']);
+    }
+
+    if (now.isAfter(expiryDate)) {
+      return VerificationResult.invalid(errors: ['proof has expired']);
+    }
+    return VerificationResult.ok();
   }
 
   /// Decides which verification relationship the key behind [proof] must
@@ -241,9 +274,13 @@ class ProofValidationUtils {
   /// A key that is missing from the DID document, or not listed under the
   /// relationship the proof purpose requires, is reported by the DID
   /// verifier as an [SsiException] with code
-  /// [SsiExceptionType.invalidDidDocument]; that makes the proof invalid.
-  /// Any other exception, such as a DID resolution failure, is rethrown so
-  /// the caller can tell an outage from a forged proof.
+  /// [SsiExceptionType.invalidDidDocument]; a proof value that cannot be
+  /// decoded is reported with code [SsiExceptionType.invalidEncoding]; one
+  /// that decodes but does not fit the proof, such as a JWS for another key
+  /// or algorithm, with [SsiExceptionType.failedIntegrityVerification]. All
+  /// three make the proof invalid. Any other exception, such as a DID
+  /// resolution failure, is rethrown so the caller can tell an outage from a
+  /// forged proof.
   ///
   /// When [relationship] is given, the key [verificationMethod] of
   /// [issuerDid] is first checked to hold it here, before [verifySignature]
@@ -278,7 +315,7 @@ class ProofValidationUtils {
         },
       );
     } on SsiException catch (e) {
-      if (e.code != SsiExceptionType.invalidDidDocument.code) rethrow;
+      if (!_refusesProof.contains(e.code)) rethrow;
       return VerificationResult.invalid(errors: [e.message]);
     }
     if (!isValid) {
@@ -286,6 +323,34 @@ class ProofValidationUtils {
     }
     return VerificationResult.ok();
   }
+
+  /// Exception codes that say the proof itself is at fault, so that
+  /// [signatureResult] reports it invalid instead of rethrowing.
+  static final Set<String> _refusesProof = {
+    SsiExceptionType.invalidDidDocument.code,
+    SsiExceptionType.invalidEncoding.code,
+    SsiExceptionType.failedIntegrityVerification.code,
+  };
+
+  /// Decodes a multibase [proofValue] taken from the document being verified.
+  ///
+  /// Throws an [SsiException] with code [SsiExceptionType.invalidEncoding]
+  /// when it is not valid multibase, which [signatureResult] reports as an
+  /// invalid proof.
+  static Uint8List decodeMultibaseProofValue(String proofValue) {
+    try {
+      return multiBaseToUint8List(proofValue);
+    } on FormatException catch (e) {
+      throw _invalidProofValue(e.message);
+    } on SsiException catch (e) {
+      throw _invalidProofValue(e.message);
+    }
+  }
+
+  static SsiException _invalidProofValue(String reason) => SsiException(
+    message: 'proof value is not valid multibase: $reason',
+    code: SsiExceptionType.invalidEncoding.code,
+  );
 
   /// Whether [document] is checked as a presentation: [verifiesPresentation]
   /// when given and the `type` agrees with it, otherwise what the `type`

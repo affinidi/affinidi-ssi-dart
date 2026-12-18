@@ -91,12 +91,17 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   }) async {
     try {
       final copy = Map.of(document);
-      final proof = copy.remove('proof');
+      final documentProof = copy.remove('proof');
 
-      final validationResult = _validateProofStructure(proof);
+      final validationResult = _validateProofStructure(documentProof);
       if (!validationResult.isValid) {
         return validationResult;
       }
+      // Verification removes the proof value and adds fields to the proof it
+      // works on, so it works on a copy and leaves the caller's map as it was.
+      final proof = Map<String, dynamic>.of(
+        documentProof as Map<String, dynamic>,
+      );
 
       final purposeCheck = ProofValidationUtils.relationshipForProofPurpose(
         document,
@@ -107,7 +112,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       final relationship = purposeCheck.relationship;
       if (relationship == null) return purposeCheck.result;
 
-      final expiryResult = _validateExpiry(proof, getNow());
+      final expiryResult = ProofValidationUtils.validateExpiry(proof, getNow());
       if (!expiryResult.isValid) {
         return expiryResult;
       }
@@ -131,6 +136,11 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       final originalProofValue = proof.remove(proofValueField);
       if (originalProofValue == null) {
         return VerificationResult.invalid(errors: ['missing $proofValueField']);
+      }
+      // The proof comes from the document being verified, so its value may
+      // be any JSON type.
+      if (originalProofValue is! String) {
+        return VerificationResult.invalid(errors: ['invalid $proofValueField']);
       }
 
       proof['@context'] = contextUrl;
@@ -168,7 +178,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       return await ProofValidationUtils.signatureResult(
         relationship,
         () => verifySignature(
-          originalProofValue as String,
+          originalProofValue,
           issuerDid,
           verificationMethod,
           hash,
@@ -220,14 +230,6 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       proof,
       expectedProofType,
     );
-  }
-
-  VerificationResult _validateExpiry(Map<String, dynamic> proof, DateTime now) {
-    final expires = proof['expires'];
-    if (expires != null && now.isAfter(expires as DateTime)) {
-      return VerificationResult.invalid(errors: ['Not valid proof']);
-    }
-    return VerificationResult.ok();
   }
 }
 
@@ -293,20 +295,14 @@ Future<bool> verifyJws(
   if (jws.contains('..')) {
     final parts = jws.split('..');
     if (parts.length != 2) {
-      throw SsiException(
-        message: 'Invalid detached JWS format',
-        code: SsiExceptionType.other.code,
-      );
+      throw _malformedJws('Invalid detached JWS format');
     }
     encodedHeader = parts[0];
     encodedSignature = parts[1];
   } else {
     final parts = jws.split('.');
     if (parts.length != 3) {
-      throw SsiException(
-        message: 'Invalid JWS compact serialization',
-        code: SsiExceptionType.other.code,
-      );
+      throw _malformedJws('Invalid JWS compact serialization');
     }
     encodedHeader = parts[0];
     encodedPayloadFromJws = parts[1];
@@ -314,24 +310,27 @@ Future<bool> verifyJws(
   }
 
   // 2) Decode header
-  final headerBytes = base64UrlNoPadDecode(encodedHeader);
-  final headerJson = utf8.decode(headerBytes);
-  final header = json.decode(headerJson) as Map<String, dynamic>;
+  final Object? decodedHeader;
+  try {
+    decodedHeader = json.decode(
+      utf8.decode(base64UrlNoPadDecode(encodedHeader)),
+    );
+  } on FormatException catch (e) {
+    throw _malformedJws('JWS header is not base64url JSON: ${e.message}');
+  }
+  if (decodedHeader is! Map<String, dynamic>) {
+    throw _malformedJws('JWS header is not a JSON object');
+  }
+  final header = decodedHeader;
 
   // 3) Validate alg
-  final alg = header['alg'] as String?;
-  if (alg == null) {
-    throw SsiException(
-      message: 'Missing alg in JWS header',
-      code: SsiExceptionType.other.code,
-    );
+  final alg = header['alg'];
+  if (alg is! String) {
+    throw _malformedJws('Missing or invalid alg in JWS header');
   }
   if (alg != 'ES256K' && alg != 'ES256K-R') {
     // ES256K-R (recovery) is sometimes used by some suites; accept if you support it.
-    throw SsiException(
-      message: 'Unsupported alg: $alg',
-      code: SsiExceptionType.other.code,
-    );
+    throw _refusedJws('Unsupported alg: $alg');
   }
 
   // 4) b64 handling
@@ -340,24 +339,22 @@ Future<bool> verifyJws(
   if (b64Raw == false) {
     final crit = header['crit'];
     if (crit is! List || !crit.contains('b64')) {
-      throw SsiException(
-        message: 'Invalid header: b64=false must appear in crit',
-        code: SsiExceptionType.other.code,
-      );
+      throw _malformedJws('Invalid header: b64=false must appear in crit');
     }
     // If compact serialization included a payload part when b64=false, this should be empty (RFC7797).
     if (encodedPayloadFromJws != null && encodedPayloadFromJws.isNotEmpty) {
-      throw SsiException(
-        message:
-            'Invalid compact serialization: encoded payload must be empty when b64=false',
-        code: SsiExceptionType.other.code,
+      throw _malformedJws(
+        'Invalid compact serialization: encoded payload must be empty when b64=false',
       );
     }
   }
 
   // 5) kid/verification method check (tighten matching)
-  final headerKid = header['kid'] as String?;
-  if (headerKid != null) {
+  final headerKid = header['kid'];
+  if (headerKid != null && headerKid is! String) {
+    throw _malformedJws('Invalid kid in JWS header');
+  }
+  if (headerKid is String) {
     final expectedKid = verificationMethod.toString();
     final expectedFragment = expectedKid.contains('#')
         ? expectedKid.split('#').last
@@ -373,10 +370,8 @@ Future<bool> verifyJws(
             expectedKid.split('#').last.startsWith('kid=') &&
             headerKid == expectedKid.split('#').last);
     if (!kidMatches) {
-      throw SsiException(
-        message:
-            'kid mismatch between JWS header and expected verificationMethod',
-        code: SsiExceptionType.other.code,
+      throw _refusedJws(
+        'kid mismatch between JWS header and expected verificationMethod',
       );
     }
   }
@@ -387,9 +382,8 @@ Future<bool> verifyJws(
     final encodedPayload = base64UrlNoPadEncode(payloadToSign);
     if (encodedPayloadFromJws != null &&
         encodedPayloadFromJws != encodedPayload) {
-      throw SsiException(
-        message: 'Payload mismatch between provided payload and JWS payload',
-        code: SsiExceptionType.other.code,
+      throw _refusedJws(
+        'Payload mismatch between provided payload and JWS payload',
       );
     }
     final headerAndDot = utf8.encode(encodedHeader) + utf8.encode('.');
@@ -402,7 +396,12 @@ Future<bool> verifyJws(
   }
 
   // 7) Decode signature bytes
-  Uint8List signature = base64UrlNoPadDecode(encodedSignature);
+  final Uint8List signature;
+  try {
+    signature = base64UrlNoPadDecode(encodedSignature);
+  } on FormatException catch (e) {
+    throw _malformedJws('JWS signature is not base64url: ${e.message}');
+  }
 
   // 8) Create verifier
   final verifier = await DidVerifier.create(
@@ -438,6 +437,20 @@ Future<bool> verifyJws(
   // If we reach here, all verification attempts failed
   return false;
 }
+
+/// The JWS comes from the document being verified, so a malformed one is
+/// reported with [SsiExceptionType.invalidEncoding], which
+/// [ProofValidationUtils.signatureResult] turns into an invalid proof.
+SsiException _malformedJws(String message) =>
+    SsiException(message: message, code: SsiExceptionType.invalidEncoding.code);
+
+/// A well-formed JWS that does not fit the proof (wrong alg, kid or payload)
+/// is reported with [SsiExceptionType.failedIntegrityVerification], which
+/// [ProofValidationUtils.signatureResult] turns into an invalid proof.
+SsiException _refusedJws(String message) => SsiException(
+  message: message,
+  code: SsiExceptionType.failedIntegrityVerification.code,
+);
 
 // Helper: convert ASN.1 DER encoded ECDSA signature -> P1363 r||s
 Uint8List _derToP1363(Uint8List der, int coordinateLength) {
