@@ -3,6 +3,31 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-18
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`ssi` - `v4.6.0`](#ssi---v460)
+
+---
+
+#### `ssi` - `v4.6.0`
+
+ - **FEAT**: let a verifier name the proof purpose it expects ([#314](https://github.com/affinidi/affinidi-ssi-dart/issues/314)).
+
+## 4.6.0
+
+ - **FEAT**: let a verifier name the proof purpose it expects ([#314](https://github.com/affinidi/affinidi-ssi-dart/issues/314)).
+
+
 ## 2026-12-16
 
 ### Changes
