@@ -395,12 +395,93 @@ void main() {
       );
     });
 
-    test('an iat in the future is rejected', () async {
-      final future = await present(
+    test(
+      'an iat further ahead than the default clock skew is rejected',
+      () async {
+        final future = await present(
+          bound,
+          claims: {'iat': seconds(now.add(const Duration(minutes: 10)))},
+        );
+        expect(await suite.verifyIntegrity(future, getNow: getNow), isFalse);
+      },
+    );
+
+    test('an iat exactly the clock skew ahead verifies', () async {
+      const skew = Duration(minutes: 2);
+      final atEdge = await present(
+        bound,
+        claims: {'iat': seconds(now.add(skew))},
+      );
+      expect(
+        await suite.verifyIntegrity(
+          atEdge,
+          getNow: getNow,
+          keyBinding: const SdJwtKeyBindingOptions(clockSkew: skew),
+        ),
+        isTrue,
+      );
+    });
+
+    test('an iat one second past the clock skew is rejected', () async {
+      const skew = Duration(minutes: 2);
+      final pastEdge = await present(
+        bound,
+        claims: {'iat': seconds(now.add(skew + const Duration(seconds: 1)))},
+      );
+      expect(
+        await suite.verifyIntegrity(
+          pastEdge,
+          getNow: getNow,
+          keyBinding: const SdJwtKeyBindingOptions(clockSkew: skew),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a negative clock skew throws ArgumentError', () async {
+      final fresh = await present(bound);
+      await expectLater(
+        suite.verifyIntegrity(
+          fresh,
+          getNow: getNow,
+          keyBinding: const SdJwtKeyBindingOptions(
+            clockSkew: Duration(minutes: -1),
+          ),
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('an iat in the future is rejected with a zero clock skew', () async {
+      final ahead = await present(
+        bound,
+        claims: {'iat': seconds(now.add(const Duration(minutes: 1)))},
+      );
+      expect(
+        await suite.verifyIntegrity(
+          ahead,
+          getNow: getNow,
+          keyBinding: const SdJwtKeyBindingOptions(clockSkew: Duration.zero),
+        ),
+        isFalse,
+      );
+    });
+
+    test('an iat in the future within a larger clock skew verifies', () async {
+      final ahead = await present(
         bound,
         claims: {'iat': seconds(now.add(const Duration(minutes: 10)))},
       );
-      expect(await suite.verifyIntegrity(future, getNow: getNow), isFalse);
+      expect(
+        await suite.verifyIntegrity(
+          ahead,
+          getNow: getNow,
+          keyBinding: const SdJwtKeyBindingOptions(
+            clockSkew: Duration(minutes: 15),
+          ),
+        ),
+        isTrue,
+      );
     });
 
     test('a missing iat is rejected', () async {
