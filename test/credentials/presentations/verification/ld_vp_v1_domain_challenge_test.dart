@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:ssi/src/credentials/models/field_types/context.dart';
@@ -196,6 +197,44 @@ void main() async {
       final result = await issueAndVerify(proofDomain: ['fun.com']);
       expect(result.isValid, false);
       expect(result.errors, ['invalid or missing proof.challenge']);
+    });
+
+    Future<VerificationResult> verifyWithoutProof({
+      List<String>? domain,
+      String? challenge,
+    }) async {
+      final issued = await LdVpDm1Suite().issue(
+        unsignedData: VpDataModelV1.fromMutable(v1Vp),
+        proofGenerator: Secp256k1Signature2019Generator(signer: signer),
+      );
+      final withoutProof = LdVpDm1Suite().parse(
+        jsonEncode(issued.toJson()..['proof'] = <dynamic>[]),
+      );
+      expect(withoutProof.proof, isEmpty);
+      return VpDomainChallengeVerifier(
+        domain: domain,
+        challenge: challenge,
+      ).verify(withoutProof);
+    }
+
+    test('should fail for a presentation without a proof when a challenge is '
+        'given', () async {
+      final result = await verifyWithoutProof(challenge: 'test-challenge');
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.challenge']);
+    });
+
+    test('should fail for a presentation without a proof when a domain is '
+        'given', () async {
+      final result = await verifyWithoutProof(domain: ['fun.com']);
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
+    });
+
+    test('should accept a presentation without a proof when nothing is '
+        'given', () async {
+      final result = await verifyWithoutProof(domain: []);
+      expect(result.isValid, true, reason: result.errors.join(', '));
     });
 
     test('should check nothing when an empty domain list is given', () async {

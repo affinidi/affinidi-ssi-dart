@@ -5,6 +5,10 @@ import 'vp_verifier.dart';
 /// A verifier that checks the domain and challenge of a presentation's
 /// proofs against the values it was given.
 ///
+/// It compares field values only and checks no signature: run it inside
+/// `UniversalPresentationVerifier`, where `VpIntegrityVerifier` verifies the
+/// proofs, so a forged proof cannot pass with the expected values.
+///
 /// Example:
 /// ```dart
 ///  final domainVerifier = VpDomainChallengeVerifier(domain: ['your-domain'], challenge: 'your-challenge');
@@ -33,13 +37,24 @@ class VpDomainChallengeVerifier implements VpVerifier {
 
   @override
   Future<VerificationResult> verify(ParsedVerifiablePresentation data) async {
-    if (data.proof.isEmpty) {
-      // proof is not present then return success
-      return VerificationResult.ok();
-    }
-
     final allowedDomains = domain;
     final expectedChallenge = challenge;
+
+    if (data.proof.isEmpty) {
+      // Without a proof there is nothing to bind the presentation to the
+      // configured values, so only an unconfigured verifier accepts it.
+      if (expectedChallenge != null) {
+        return VerificationResult.invalid(
+          errors: ['invalid or missing proof.challenge'],
+        );
+      }
+      if (allowedDomains != null && allowedDomains.isNotEmpty) {
+        return VerificationResult.invalid(
+          errors: ['invalid or missing proof.domain'],
+        );
+      }
+      return VerificationResult.ok();
+    }
 
     for (final proof in data.proof) {
       final proofDomain = proof.domain;
