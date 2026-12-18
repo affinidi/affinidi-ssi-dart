@@ -26,10 +26,17 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   /// Function to get the current time.
   final DateTime Function() getNow;
 
-  /// Optional domain restriction.
+  /// The domains this verifier operates in. When given, a proof's `domain`
+  /// must hold exactly the same strings, in any order, or it is refused. A
+  /// null or empty list checks nothing.
   final List<String>? domain;
 
-  /// Optional challenge value.
+  /// The challenge this verifier issued. When given, a proof's `challenge`
+  /// must equal it, or it is refused.
+  ///
+  /// The verifier only compares the two: issuing a fresh challenge for each
+  /// request and refusing one already used is the caller's job, and is what
+  /// keeps a captured proof from being replayed.
   final String? challenge;
 
   /// Optional custom DID resolver for offline/test verification.
@@ -114,6 +121,14 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       if (!expiryResult.isValid) {
         return expiryResult;
       }
+
+      final domainAndChallengeResult =
+          ProofValidationUtils.validateDomainAndChallenge(
+            proof,
+            domain: domain,
+            challenge: challenge,
+          );
+      if (!domainAndChallengeResult.isValid) return domainAndChallengeResult;
 
       // Subclasses handle cryptosuite-specific validation
       final cryptosuiteValidationResult = await validateCryptosuite(
