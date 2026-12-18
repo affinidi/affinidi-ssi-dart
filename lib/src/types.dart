@@ -25,6 +25,12 @@ enum KeyType {
 
   /// ML-DSA-44 key type (post-quantum, FIPS 204).
   mldsa44,
+
+  /// ML-DSA-65 key type (post-quantum, FIPS 204).
+  mldsa65,
+
+  /// ML-DSA-87 key type (post-quantum, FIPS 204).
+  mldsa87,
 }
 
 /// Supported hashing algorithms.
@@ -99,6 +105,28 @@ enum SignatureScheme {
     crv: null,
     keyType: KeyType.mldsa44,
     hashingAlgorithm: HashingAlgorithm.sha256,
+  ),
+
+  /// ML-DSA-65 post-quantum signature scheme (FIPS 204).
+  ///
+  /// The hashing algorithm is informational: ML-DSA signs the message
+  /// directly and does not pre-hash.
+  mldsa65(
+    alg: 'ML-DSA-65',
+    crv: null,
+    keyType: KeyType.mldsa65,
+    hashingAlgorithm: HashingAlgorithm.sha384,
+  ),
+
+  /// ML-DSA-87 post-quantum signature scheme (FIPS 204).
+  ///
+  /// The hashing algorithm is informational: ML-DSA signs the message
+  /// directly and does not pre-hash.
+  mldsa87(
+    alg: 'ML-DSA-87',
+    crv: null,
+    keyType: KeyType.mldsa87,
+    hashingAlgorithm: HashingAlgorithm.sha512,
   );
 
   /// The algorithm identifier.
