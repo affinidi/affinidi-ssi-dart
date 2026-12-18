@@ -207,6 +207,7 @@ class DataIntegrityMldsaRdfcVerifier extends BaseDataIntegrityVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override
@@ -313,6 +314,7 @@ class DataIntegrityMldsaJcsVerifier extends BaseJcsVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override

@@ -140,8 +140,12 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
-  /// [verifiesPresentation]: Whether a presentation is verified, which
-  /// decides the accepted proof purpose.
+  /// [verifiesPresentation]: Whether a presentation is verified. It decides
+  /// the accepted proof purposes when [expectedProofPurpose] is null, and
+  /// checks the document type either way.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance. The proof must claim exactly it, and a credential or
+  /// presentation still accepts only the purposes its kind allows.
   DataIntegrityEcdsaVerifier({
     required super.issuerDid,
     super.getNow,
@@ -150,6 +154,7 @@ class DataIntegrityEcdsaVerifier extends BaseDataIntegrityVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override
@@ -208,8 +213,12 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
-  /// [verifiesPresentation]: Whether a presentation is verified, which
-  /// decides the accepted proof purpose.
+  /// [verifiesPresentation]: Whether a presentation is verified. It decides
+  /// the accepted proof purposes when [expectedProofPurpose] is null, and
+  /// checks the document type either way.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance. The proof must claim exactly it, and a credential or
+  /// presentation still accepts only the purposes its kind allows.
   DataIntegrityEcdsaRdfcVerifier({
     required super.issuerDid,
     super.getNow,
@@ -218,6 +227,7 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override
@@ -346,8 +356,12 @@ class DataIntegrityEcdsaJcsVerifier extends BaseJcsVerifier {
   /// [domain]: Optional expected domain(s).
   /// [challenge]: Optional expected challenge string.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
-  /// [verifiesPresentation]: Whether a presentation is verified, which
-  /// decides the accepted proof purpose.
+  /// [verifiesPresentation]: Whether a presentation is verified. It decides
+  /// the accepted proof purposes when [expectedProofPurpose] is null, and
+  /// checks the document type either way.
+  /// [expectedProofPurpose]: The proof purpose verified, when known in
+  /// advance. The proof must claim exactly it, and a credential or
+  /// presentation still accepts only the purposes its kind allows.
   DataIntegrityEcdsaJcsVerifier({
     required super.verifierDid,
     super.getNow,
@@ -356,6 +370,7 @@ class DataIntegrityEcdsaJcsVerifier extends BaseJcsVerifier {
     super.customDocumentLoader,
     super.didResolver,
     super.verifiesPresentation,
+    super.expectedProofPurpose,
   });
 
   @override

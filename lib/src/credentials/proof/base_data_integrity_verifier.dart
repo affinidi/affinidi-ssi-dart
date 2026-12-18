@@ -13,6 +13,7 @@ import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import 'embedded_proof_suite.dart';
+import 'proof_purpose.dart';
 import 'proof_validation_utils.dart';
 import 'remote_context_loader.dart';
 
@@ -35,17 +36,32 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   final DidResolver? didResolver;
 
   /// Whether this verifier checks a presentation (`true`) or anything else,
-  /// such as a credential or a DID log entry (`false`). It decides the
-  /// accepted proof purposes: a presentation accepts `authentication` or
-  /// `assertionMethod` keys, anything else only `assertionMethod` keys. The
-  /// credential and presentation suites and the did:webvh checks set it; a
-  /// document whose `type` names the other kind is then refused.
+  /// such as a credential or a DID log entry (`false`). When
+  /// [expectedProofPurpose] is null, it decides the accepted proof purposes:
+  /// a presentation accepts `authentication` or `assertionMethod` keys,
+  /// anything else only `assertionMethod` keys. When it is set, a
+  /// presentation still accepts only those two. The credential and
+  /// presentation suites and the did:webvh checks set it; either way, a
+  /// document whose `type` names the other kind is refused.
   ///
   /// **When `null`, the document's own `type` decides**, and the signer
   /// writes that field: a document typed as a presentation is then checked
   /// with the presentation rule, which also accepts `authentication` keys.
   /// Set it whenever the kind of document is known in advance.
   final bool? verifiesPresentation;
+
+  /// The proof purpose the caller verifies, when it knows it in advance:
+  /// the proof must claim exactly this purpose and its key must be listed
+  /// under the matching relationship. Documents that are neither
+  /// credentials nor presentations, such as a request signed for
+  /// `authentication` or `capabilityInvocation`, set it. It only narrows
+  /// what a credential or presentation accepts: a credential expecting
+  /// anything but `assertionMethod`, or a presentation expecting anything
+  /// but `authentication` or `assertionMethod`, is refused.
+  ///
+  /// **When `null`, [verifiesPresentation] decides** the accepted purposes.
+  /// `keyAgreement` is never accepted.
+  final ProofPurpose? expectedProofPurpose;
 
   /// Creates a new BaseDataIntegrityVerifier.
   BaseDataIntegrityVerifier({
@@ -55,6 +71,7 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
     this.challenge,
     this.didResolver,
     this.verifiesPresentation,
+    this.expectedProofPurpose,
     super.customDocumentLoader,
   });
 
@@ -88,6 +105,7 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
         document,
         proof,
         verifiesPresentation: verifiesPresentation,
+        expectedProofPurpose: expectedProofPurpose,
       );
       final relationship = purposeCheck.relationship;
       if (relationship == null) return purposeCheck.result;
