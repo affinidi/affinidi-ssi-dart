@@ -6,6 +6,8 @@ import 'package:meta/meta.dart';
 import '../exceptions/ssi_exception.dart';
 import '../exceptions/ssi_exception_type.dart';
 import '../key_pair/ed25519_verifier.dart';
+import '../key_pair/mldsa_key_pair.dart'
+    show MlDsaParameterSet, verifyMlDsaSignature;
 import '../types.dart';
 import '../util/base64_util.dart';
 import 'did_document/index.dart';
@@ -250,12 +252,25 @@ class DidVerifier implements Verifier {
     return _isAlgorithmCompatibleWithJwk(_jwk, algorithm);
   }
 
+  /// The ML-DSA parameter set of [jwk] when it is an AKP key as produced by
+  /// `multiKeyToJwk` (`kty` `AKP`, `alg` `ML-DSA-xx`, public key in `pub`),
+  /// otherwise `null`.
+  static MlDsaParameterSet? _mlDsaParameterSet(Map<String, dynamic> jwk) =>
+      jwk['kty'] == 'AKP' && jwk['pub'] is String
+      ? MlDsaParameterSet.forAlg(jwk['alg'] as String?)
+      : null;
+
   static bool _isAlgorithmCompatibleWithJwk(
     Map<String, dynamic> jwk,
     String algorithm,
   ) {
     if (jwk['kty'] == 'OKP' && jwk['crv'] == 'Ed25519') {
       return algorithm == 'EdDSA' || algorithm == 'Ed25519';
+    }
+
+    final mlDsa = _mlDsaParameterSet(jwk);
+    if (mlDsa != null) {
+      return algorithm == mlDsa.name;
     }
 
     try {
@@ -294,6 +309,20 @@ class DidVerifier implements Verifier {
     try {
       if (!_jwk.containsKey('kid')) {
         _jwk['kid'] = _kId;
+      }
+
+      final mlDsa = _mlDsaParameterSet(_jwk);
+      if (mlDsa != null) {
+        // JOSE ML-DSA (AKP key type): the signature scheme must be the key's
+        // own parameter set, so neither a classical scheme nor another ML-DSA
+        // level can ever be checked against this key.
+        if (_algorithm != mlDsa.scheme) return false;
+        return verifyMlDsaSignature(
+          mlDsa,
+          base64UrlNoPadDecode(_jwk['pub'] as String),
+          data,
+          signature,
+        );
       }
 
       if ((_jwk['kty'] == 'OKP' && _jwk['crv'] == 'Ed25519') ||

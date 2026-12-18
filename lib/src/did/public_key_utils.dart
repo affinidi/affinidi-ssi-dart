@@ -5,7 +5,7 @@ import 'package:elliptic/elliptic.dart' as elliptic;
 
 import '../exceptions/ssi_exception.dart';
 import '../exceptions/ssi_exception_type.dart';
-import '../key_pair/mldsa44_key_pair.dart' show mlDsa44PublicKeyBytes;
+import '../key_pair/mldsa_key_pair.dart' show MlDsaParameterSet;
 import '../key_pair/public_key.dart';
 import '../types.dart';
 import '../util/base64_util.dart';
@@ -108,18 +108,27 @@ Map<String, String> multiKeyToJwk(Uint8List multikey) {
     final pub = c.compressedHexToPublicKey(hex.encode(key));
     jwk['x'] = base64UrlNoPadEncode(encodeBigInt(pub.X));
     jwk['y'] = base64UrlNoPadEncode(encodeBigInt(pub.Y));
-  } else if (indicatorHex == '9024') {
-    // ML-DSA-44 public key: no standard JWK representation yet.
+  } else if (indicatorHex == '9024' ||
+      indicatorHex == '9124' ||
+      indicatorHex == '9224') {
+    // ML-DSA public key: no standard JWK representation yet.
     // Use an AKP-style JWK per emerging IETF JOSE PQC drafts.
-    if (key.length != mlDsa44PublicKeyBytes) {
+    final keyType = MultiKeyIndicator.values
+        .firstWhere(
+          (i) =>
+              i.indicator[0] == indicator[0] && i.indicator[1] == indicator[1],
+        )
+        .keyType;
+    final parameterSet = MlDsaParameterSet.forKeyType(keyType)!;
+    if (key.length != parameterSet.publicKeyBytes) {
       throw SsiException(
         message:
-            'Invalid ML-DSA-44 public key length: expected $mlDsa44PublicKeyBytes bytes, got ${key.length}',
+            'Invalid ${parameterSet.name} public key length: expected ${parameterSet.publicKeyBytes} bytes, got ${key.length}',
         code: SsiExceptionType.invalidKeyType.code,
       );
     }
     jwk['kty'] = 'AKP';
-    jwk['alg'] = SignatureScheme.mldsa44.alg!;
+    jwk['alg'] = parameterSet.name;
     jwk['pub'] = base64UrlNoPadEncode(key);
   } else {
     throw SsiException(
@@ -139,16 +148,21 @@ Map<String, String> keyToJwk(PublicKey publicKey) {
 /// Converts a JWK map to a multikey.
 Uint8List jwkToMultiKey(Map<String, dynamic> jwk) {
   // Handle AKP (post-quantum) JWK types first, before checking crv.
-  if (jwk['kty'] == 'AKP' && jwk['alg'] == SignatureScheme.mldsa44.alg) {
+  final akpSet = jwk['kty'] == 'AKP'
+      ? MlDsaParameterSet.forAlg(jwk['alg'] as String?)
+      : null;
+  if (akpSet != null) {
     final pubBytes = base64UrlNoPadDecode(jwk['pub'] as String);
-    if (pubBytes.length != mlDsa44PublicKeyBytes) {
+    if (pubBytes.length != akpSet.publicKeyBytes) {
       throw SsiException(
         message:
-            'Invalid ML-DSA-44 public key length: expected $mlDsa44PublicKeyBytes bytes, got ${pubBytes.length}',
+            'Invalid ${akpSet.name} public key length: expected ${akpSet.publicKeyBytes} bytes, got ${pubBytes.length}',
         code: SsiExceptionType.invalidKeyType.code,
       );
     }
-    return Uint8List.fromList(MultiKeyIndicator.mldsa44.indicator + pubBytes);
+    return Uint8List.fromList(
+      keyIndicators[akpSet.keyType]!.indicator + pubBytes,
+    );
   }
 
   final crv = jwk['crv'];
@@ -310,7 +324,15 @@ enum MultiKeyIndicator {
 
   /// Indicator for ML-DSA-44 keys (post-quantum, FIPS 204).
   /// Multicodec prefix: 0x9024 (per W3C vc-di-quantum-resistant draft).
-  mldsa44(KeyType.mldsa44, [0x90, 0x24]);
+  mldsa44(KeyType.mldsa44, [0x90, 0x24]),
+
+  /// Indicator for ML-DSA-65 keys (post-quantum, FIPS 204).
+  /// Multicodec 0x1211, varint 0x9124.
+  mldsa65(KeyType.mldsa65, [0x91, 0x24]),
+
+  /// Indicator for ML-DSA-87 keys (post-quantum, FIPS 204).
+  /// Multicodec 0x1212, varint 0x9224.
+  mldsa87(KeyType.mldsa87, [0x92, 0x24]);
 
   /// The indicator bytes for the key type.
   final List<int> indicator;

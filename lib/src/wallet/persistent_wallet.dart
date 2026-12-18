@@ -98,9 +98,17 @@ class PersistentWallet implements Wallet {
       final (instance, keyBlob) = MlDsa44KeyPair.generate(id: effectiveKeyId);
       keyPairInstance = instance;
       privateKeyBytes = keyBlob;
+    } else if (effectiveKeyType == KeyType.mldsa65) {
+      final (instance, keyBlob) = MlDsa65KeyPair.generate(id: effectiveKeyId);
+      keyPairInstance = instance;
+      privateKeyBytes = keyBlob;
+    } else if (effectiveKeyType == KeyType.mldsa87) {
+      final (instance, keyBlob) = MlDsa87KeyPair.generate(id: effectiveKeyId);
+      keyPairInstance = instance;
+      privateKeyBytes = keyBlob;
     } else {
       throw ArgumentError(
-        'Unsupported key type for PersistentWallet: $effectiveKeyType. Only secp256k1, ed25519, p256, p384, p521, and mldsa44 are supported.',
+        'Unsupported key type for PersistentWallet: $effectiveKeyType. Only secp256k1, ed25519, p256, p384, p521, mldsa44, mldsa65, and mldsa87 are supported.',
       );
     }
 
@@ -197,10 +205,14 @@ class PersistentWallet implements Wallet {
       keyPair = Ed25519KeyPair.fromPrivateKey(privateKeyBytes);
     } else if (keyType == KeyType.mldsa44) {
       keyPair = MlDsa44KeyPair.fromPrivateKey(privateKeyBytes);
+    } else if (keyType == KeyType.mldsa65) {
+      keyPair = MlDsa65KeyPair.fromPrivateKey(privateKeyBytes);
+    } else if (keyType == KeyType.mldsa87) {
+      keyPair = MlDsa87KeyPair.fromPrivateKey(privateKeyBytes);
     } else {
       throw SsiException(
         message:
-            'Unsupported key type retrieved from KeyStore: $keyType. Only secp256k1, ed25519, p256, p384, p521, and mldsa44 are supported.',
+            'Unsupported key type retrieved from KeyStore: $keyType. Only secp256k1, ed25519, p256, p384, p521, mldsa44, mldsa65, and mldsa87 are supported.',
         code: SsiExceptionType.invalidKeyType.code,
       );
     }
