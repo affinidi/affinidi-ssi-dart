@@ -193,8 +193,30 @@ void main() async {
       expect(result.errors, ['invalid or missing proof.challenge']);
     });
 
-    test('should fail for a proof with a domain but no challenge', () async {
-      final result = await issueAndVerify(proofDomain: ['fun.com']);
+    test(
+      'should accept a proof with only a domain when nothing is given',
+      () async {
+        final result = await issueAndVerify(proofDomain: ['fun.com']);
+        expect(result.isValid, true, reason: result.errors.join(', '));
+      },
+    );
+
+    test('should accept a proof with only a domain when that domain is '
+        'given', () async {
+      final result = await issueAndVerify(
+        proofDomain: ['fun.com'],
+        domain: ['fun.com'],
+      );
+      expect(result.isValid, true, reason: result.errors.join(', '));
+    });
+
+    test('should fail for a proof with only a domain when a challenge is '
+        'given', () async {
+      final result = await issueAndVerify(
+        proofDomain: ['fun.com'],
+        domain: ['fun.com'],
+        challenge: 'test-challenge',
+      );
       expect(result.isValid, false);
       expect(result.errors, ['invalid or missing proof.challenge']);
     });

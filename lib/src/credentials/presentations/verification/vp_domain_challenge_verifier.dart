@@ -9,6 +9,10 @@ import 'vp_verifier.dart';
 /// `UniversalPresentationVerifier`, where `VpIntegrityVerifier` verifies the
 /// proofs, so a forged proof cannot pass with the expected values.
 ///
+/// A proof may carry a domain, a challenge, both or neither: Data Integrity
+/// 1.0 only recommends a challenge alongside a domain, so a verifier given
+/// neither value accepts any proof.
+///
 /// Example:
 /// ```dart
 ///  final domainVerifier = VpDomainChallengeVerifier(domain: ['your-domain'], challenge: 'your-challenge');
@@ -69,14 +73,6 @@ class VpDomainChallengeVerifier implements VpVerifier {
       }
 
       if (expectedChallenge != null && proofChallenge != expectedChallenge) {
-        return VerificationResult.invalid(
-          errors: ['invalid or missing proof.challenge'],
-        );
-      }
-
-      final hasProofChallenge =
-          proofChallenge != null && proofChallenge.trim().isNotEmpty;
-      if (proofDomain != null && !hasProofChallenge) {
         return VerificationResult.invalid(
           errors: ['invalid or missing proof.challenge'],
         );
