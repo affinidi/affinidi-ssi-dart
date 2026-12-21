@@ -38,10 +38,9 @@ enum DomainMatch {
 class VpDomainChallengeVerifier implements VpVerifier {
   /// The domains this verifier accepts. When given, a proof without a domain
   /// is refused, and the proof's domains are compared as [domainMatch] says.
-  /// Null checks nothing. An empty list refuses every proof under
-  /// [DomainMatch.anyOf], so a domain list left empty by missing
-  /// configuration fails closed, and checks nothing under
-  /// [DomainMatch.sameSet], as in the proof verifiers.
+  /// Null checks nothing. An empty list matches no domain and refuses every
+  /// proof, so a domain list left empty by missing configuration fails
+  /// closed.
   final List<String>? domain;
 
   /// How a proof's domains are compared with [domain]. Defaults to
@@ -72,12 +71,20 @@ class VpDomainChallengeVerifier implements VpVerifier {
     if (data.proof.isEmpty) {
       // Without a proof there is nothing to bind the presentation to the
       // configured values, so only an unconfigured verifier accepts it.
-      if (expectedChallenge != null || _requiresDomain) {
+      if (expectedChallenge != null || expectedDomains != null) {
         return VerificationResult.invalid(
           errors: ['presentation has no proof'],
         );
       }
       return VerificationResult.ok();
+    }
+
+    // The shared same-set check skips an empty list, so refuse it here:
+    // a list left empty by missing configuration must not accept any domain.
+    if (expectedDomains != null && expectedDomains.isEmpty) {
+      return VerificationResult.invalid(
+        errors: ['invalid or missing proof.domain'],
+      );
     }
 
     for (final proof in data.proof) {
@@ -100,11 +107,6 @@ class VpDomainChallengeVerifier implements VpVerifier {
 
     return VerificationResult.ok();
   }
-
-  bool get _requiresDomain => switch (domainMatch) {
-    DomainMatch.anyOf => domain != null,
-    DomainMatch.sameSet => domain?.isNotEmpty ?? false,
-  };
 
   static bool _isEveryDomainAllowed(
     List<String>? proofDomain,

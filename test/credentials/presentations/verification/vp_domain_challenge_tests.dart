@@ -165,13 +165,25 @@ void vpDomainChallengeTests({
       expect(result.errors, ['invalid or missing proof.domain']);
     });
 
-    test('should check nothing when an empty domain list is given', () async {
+    test('should fail for a proof with a domain when an empty domain list is '
+        'given', () async {
       final result = await issueAndVerify(
         proofDomain: ['fun.com'],
         domain: [],
         domainMatch: DomainMatch.sameSet,
       );
-      expect(result.isValid, true, reason: result.errors.join(', '));
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
+    });
+
+    test('should fail for a proof without a domain when an empty domain list '
+        'is given', () async {
+      final result = await issueAndVerify(
+        domain: [],
+        domainMatch: DomainMatch.sameSet,
+      );
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
     });
   });
 
