@@ -359,6 +359,11 @@ void main() {
         'eyJhbGciOiJFUzI1NiJ9..AAAA',
         'Unsupported alg: ES256',
       ),
+      // {"alg":"ES256K-R"}
+      'signed with a recoverable signature': (
+        'eyJhbGciOiJFUzI1NkstUiJ9..AAAA',
+        'Unsupported alg: ES256K-R',
+      ),
       // {"alg":"ES256K","b64":false,"crit":["b64"],
       //  "kid":"did:web:other.example.com#key-1"}
       'for another key': (

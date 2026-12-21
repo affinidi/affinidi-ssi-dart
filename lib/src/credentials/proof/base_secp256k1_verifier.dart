@@ -329,8 +329,9 @@ Future<bool> verifyJws(
   if (alg is! String) {
     throw _malformedJws('Missing or invalid alg in JWS header');
   }
-  if (alg != 'ES256K' && alg != 'ES256K-R') {
-    // ES256K-R (recovery) is sometimes used by some suites; accept if you support it.
+  // ES256K-R (recoverable signatures) is refused too: the verifier below
+  // checks ES256K only, so it could never verify one.
+  if (alg != 'ES256K') {
     throw _refusedJws('Unsupported alg: $alg');
   }
 
