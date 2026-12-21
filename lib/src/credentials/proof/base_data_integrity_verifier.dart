@@ -6,7 +6,6 @@ import 'package:json_ld_processor/json_ld_processor.dart';
 import '../../did/did_manager/verification_relationship.dart';
 import '../../did/did_resolver.dart';
 import '../../did/did_verifier.dart';
-import '../../did/public_key_utils.dart';
 import '../../digest_utils.dart';
 import '../../exceptions/json_ld_exception.dart';
 import '../../exceptions/ssi_exception.dart';
@@ -87,19 +86,26 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   /// The field name containing the proof value.
   String get proofValueField;
 
+  /// [getNow], when given, replaces the clock this verifier was created
+  /// with.
   @override
   Future<VerificationResult> verify(
     Map<String, dynamic> document, {
-    DateTime Function() getNow = DateTime.now,
+    DateTime Function() getNow = _ownClock,
   }) async {
     try {
       final copy = Map.of(document);
-      final proof = copy.remove('proof');
+      final documentProof = copy.remove('proof');
 
-      final validationResult = _validateProofStructure(proof);
+      final validationResult = _validateProofStructure(documentProof);
       if (!validationResult.isValid) {
         return validationResult;
       }
+      // Verification removes the proof value from the proof it works on, so
+      // it works on a copy and leaves the caller's map as it was.
+      final proof = Map<String, dynamic>.of(
+        documentProof as Map<String, dynamic>,
+      );
 
       final purposeCheck = ProofValidationUtils.relationshipForProofPurpose(
         document,
@@ -110,7 +116,10 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       final relationship = purposeCheck.relationship;
       if (relationship == null) return purposeCheck.result;
 
-      final expiryResult = _validateExpiry(proof, getNow());
+      final expiryResult = ProofValidationUtils.validateExpiry(
+        proof,
+        (identical(getNow, _ownClock) ? this.getNow : getNow)(),
+      );
       if (!expiryResult.isValid) {
         return expiryResult;
       }
@@ -144,6 +153,11 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       if (originalProofValue == null) {
         return VerificationResult.invalid(errors: ['missing $proofValueField']);
       }
+      // The proof comes from the document being verified, so its value may
+      // be any JSON type.
+      if (originalProofValue is! String) {
+        return VerificationResult.invalid(errors: ['invalid $proofValueField']);
+      }
 
       // Prepare proof for verification (subclasses handle cryptosuite-specific preparation)
       final proofForVerification = prepareProofForVerification(proof, document);
@@ -173,6 +187,13 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
           ],
         );
       } catch (e) {
+        // A suite may look up the signing key to choose its hash, as
+        // ecdsa-jcs-2019 does to tell P-256 from P-384. A key the DID
+        // document lacks then fails here, before signatureResult runs, and
+        // must give the same invalid result it would give there.
+        if (e is SsiException && ProofValidationUtils.refusesProof(e)) {
+          return VerificationResult.invalid(errors: [e.message]);
+        }
         final errorStr = e.toString();
         if (errorStr.contains('loading remote context failed')) {
           return VerificationResult.invalid(
@@ -185,7 +206,7 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       return await ProofValidationUtils.signatureResult(
         relationship,
         () => verifySignature(
-          originalProofValue as String,
+          originalProofValue,
           issuerDid,
           verificationMethod,
           hash,
@@ -252,29 +273,6 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
     return VerificationResult.ok();
   }
 
-  VerificationResult _validateExpiry(Map<String, dynamic> proof, DateTime now) {
-    final expires = proof['expires'];
-    if (expires != null) {
-      DateTime expiryDate;
-      if (expires is String) {
-        try {
-          expiryDate = DateTime.parse(expires);
-        } catch (e) {
-          return VerificationResult.invalid(errors: ['invalid expires format']);
-        }
-      } else if (expires is DateTime) {
-        expiryDate = expires;
-      } else {
-        return VerificationResult.invalid(errors: ['invalid expires type']);
-      }
-
-      if (now.isAfter(expiryDate)) {
-        return VerificationResult.invalid(errors: ['proof has expired']);
-      }
-    }
-    return VerificationResult.ok();
-  }
-
   /// Validates cryptosuite-specific requirements.
   ///
   /// Subclasses override this method to implement cryptosuite-specific validation logic.
@@ -338,7 +336,7 @@ Future<bool> verifyDataIntegritySignature(
   DidResolver? didResolver,
   VerificationRelationship? relationship,
 }) async {
-  final signature = multiBaseToUint8List(proofValue);
+  final signature = ProofValidationUtils.decodeMultibaseProofValue(proofValue);
 
   final expectedSchemes = cryptosuiteToScheme[cryptosuite];
   if (expectedSchemes == null || expectedSchemes.isEmpty) {
@@ -362,6 +360,12 @@ Future<bool> verifyDataIntegritySignature(
   );
   return verifier.verify(hash, signature);
 }
+
+/// The default for `verify`'s `getNow`, standing for "not given" so that
+/// the verifier's own clock is used. The parameter keeps the non-nullable
+/// type that [EmbeddedProofVerifier.verify] declares, so that a subclass
+/// overriding `verify` with that signature still compiles.
+DateTime _ownClock() => DateTime.now();
 
 /// Document loader function type.
 typedef LibDocumentLoader =

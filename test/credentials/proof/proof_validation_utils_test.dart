@@ -1,9 +1,21 @@
+import 'package:ssi/src/credentials/proof/invalid_proof_exception.dart';
 import 'package:ssi/src/credentials/proof/proof_validation_utils.dart';
+import 'package:ssi/src/did/did_document/did_document.dart';
 import 'package:ssi/src/did/did_manager/verification_relationship.dart';
+import 'package:ssi/src/did/did_resolver.dart';
 import 'package:ssi/src/exceptions/ssi_exception.dart';
 import 'package:ssi/src/exceptions/ssi_exception_type.dart';
 import 'package:ssi/src/types.dart';
 import 'package:test/test.dart';
+
+class _ThrowingResolver implements DidResolver {
+  _ThrowingResolver(this.error);
+
+  final SsiException error;
+
+  @override
+  Future<DidDocument> resolveDid(String did) async => throw error;
+}
 
 void main() {
   group('ProofValidationUtils', () {
@@ -350,6 +362,67 @@ void main() {
       });
     });
 
+    group('decodeMultibaseProofValue', () {
+      test('decodes a base58btc value', () {
+        expect(
+          ProofValidationUtils.decodeMultibaseProofValue('z2'),
+          equals([1]),
+        );
+      });
+
+      for (final value in ['', 'abc', 'z!!!', 'u!!!', 'z€']) {
+        test('refuses "$value" as invalid encoding', () {
+          expect(
+            () => ProofValidationUtils.decodeMultibaseProofValue(value),
+            throwsA(
+              isA<InvalidProofException>().having(
+                (e) => e.code,
+                'code',
+                SsiExceptionType.invalidEncoding.code,
+              ),
+            ),
+          );
+        });
+      }
+    });
+
+    group('validateExpiry', () {
+      final now = DateTime.utc(2030, 1, 1);
+
+      VerificationResult check(Object? expires) =>
+          ProofValidationUtils.validateExpiry({'expires': expires}, now);
+
+      test('accepts a proof without expires', () {
+        expect(ProofValidationUtils.validateExpiry({}, now).isValid, isTrue);
+      });
+
+      test('accepts an ISO 8601 string in the future', () {
+        expect(check('2099-01-01T00:00:00Z').isValid, isTrue);
+      });
+
+      test('accepts a DateTime in the future', () {
+        expect(check(DateTime.utc(2099)).isValid, isTrue);
+      });
+
+      test('refuses an ISO 8601 string in the past', () {
+        expect(check('2000-01-01T00:00:00Z').errors, ['proof has expired']);
+      });
+
+      test('refuses a DateTime in the past', () {
+        expect(check(DateTime.utc(2000)).errors, ['proof has expired']);
+      });
+
+      test('refuses a string that is not a date', () {
+        expect(check('tomorrow').errors, ['invalid expires format']);
+      });
+
+      for (final value in <Object>[5, true, <String>[], <String, Object>{}]) {
+        test('refuses expires of type ${value.runtimeType}', () {
+          expect(check(value).errors, ['invalid expires type']);
+        });
+      }
+    });
+
     group('signatureResult', () {
       Future<VerificationResult> run(Future<bool> Function() verify) =>
           ProofValidationUtils.signatureResult(
@@ -381,6 +454,71 @@ void main() {
           expect(result.errors, ['not authorized for assertionMethod']);
         },
       );
+
+      test('is invalid for a proof value that cannot be decoded', () async {
+        final result = await run(
+          () async => throw InvalidProofException(
+            message: 'proof value is not valid multibase',
+            code: SsiExceptionType.invalidEncoding.code,
+          ),
+        );
+        expect(result.errors, ['proof value is not valid multibase']);
+      });
+
+      test(
+        'is invalid for a proof value that does not fit the proof',
+        () async {
+          final result = await run(
+            () async => throw InvalidProofException(
+              message: 'kid mismatch',
+              code: SsiExceptionType.failedIntegrityVerification.code,
+            ),
+          );
+          expect(result.errors, ['kid mismatch']);
+        },
+      );
+
+      for (final type in [
+        SsiExceptionType.invalidEncoding,
+        SsiExceptionType.failedIntegrityVerification,
+      ]) {
+        test('rethrows ${type.code} from verifySignature', () async {
+          await expectLater(
+            run(
+              () async => throw SsiException(
+                message: 'garbled upstream response',
+                code: type.code,
+              ),
+            ),
+            throwsA(
+              isA<SsiException>().having((e) => e.code, 'code', type.code),
+            ),
+          );
+        });
+
+        test(
+          'rethrows ${type.code} from the DID resolver it checks the key with',
+          () async {
+            await expectLater(
+              ProofValidationUtils.signatureResult(
+                VerificationRelationship.assertionMethod,
+                () async => true,
+                issuerDid: 'did:example:issuer',
+                verificationMethod: Uri.parse('did:example:issuer#key-1'),
+                didResolver: _ThrowingResolver(
+                  SsiException(
+                    message: 'garbled upstream response',
+                    code: type.code,
+                  ),
+                ),
+              ),
+              throwsA(
+                isA<SsiException>().having((e) => e.code, 'code', type.code),
+              ),
+            );
+          },
+        );
+      }
 
       test('rethrows other failures such as DID resolution', () async {
         await expectLater(

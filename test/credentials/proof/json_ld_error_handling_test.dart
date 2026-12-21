@@ -452,35 +452,6 @@ void main() {
       });
     });
 
-    group('Validation Errors Should Still Propagate', () {
-      test('should throw SsiException for invalid multibase encoding', () {
-        final exception = SsiException(
-          message: 'Invalid multibase encoding',
-          code: 'invalid_encoding',
-        );
-
-        expect(exception, isA<Exception>());
-        expect(exception.message, contains('Invalid multibase'));
-      });
-
-      test('should not catch SsiException in verifier', () async {
-        // This test verifies that SsiExceptions (validation errors)
-        // are NOT caught by network error handling
-
-        // The test in data_integrity_jcs_test.dart already validates this behavior
-        // by expecting an SsiException to be thrown for invalid multibase encoding
-
-        // Documenting this expected behavior here:
-        expect(
-          () => throw SsiException(
-            message: 'Invalid proof value',
-            code: 'invalid_encoding',
-          ),
-          throwsA(isA<SsiException>()),
-        );
-      });
-    });
-
     // Note: Cache functionality is tested indirectly through other tests
     // that use cached @context without triggering custom document loaders
 

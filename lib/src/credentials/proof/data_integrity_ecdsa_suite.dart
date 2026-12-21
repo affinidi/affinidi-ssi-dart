@@ -268,7 +268,9 @@ class DataIntegrityEcdsaRdfcVerifier extends BaseDataIntegrityVerifier {
       verificationMethod,
     );
 
-    final signature = multiBaseToUint8List(proofValue);
+    final signature = ProofValidationUtils.decodeMultibaseProofValue(
+      proofValue,
+    );
 
     final verifier = await DidVerifier.create(
       algorithm: signatureScheme,

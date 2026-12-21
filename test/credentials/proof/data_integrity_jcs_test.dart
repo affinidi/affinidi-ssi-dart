@@ -86,8 +86,10 @@ void main() {
       final issuerDid = json['issuer'] as String;
       final verifier = DataIntegrityEcdsaJcsVerifier(verifierDid: issuerDid);
 
-      // Should throw SsiException for invalid encoding
-      expect(() => verifier.verify(json), throwsA(isA<SsiException>()));
+      final result = await verifier.verify(json);
+
+      expect(result.isValid, isFalse);
+      expect(result.errors.single, contains('requires valid multibase'));
     });
 
     /// Test helper for multibase encoding verification
