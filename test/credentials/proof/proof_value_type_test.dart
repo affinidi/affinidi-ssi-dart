@@ -276,41 +276,47 @@ void main() {
       });
     }
 
-    const malformedJws = <String, String>{
-      'empty': '',
-      'not a JWS': 'abc',
-      'two compact parts': 'a.b',
-      'more than one detached separator': 'a..b..c',
-      'a header that is not base64url': '!!!..AAAA',
-      'a header that is not JSON': 'bm90IGpzb24..AAAA',
-      'a signature that is not base64url': 'eyJhbGciOiJFUzI1NksifQ..!!!',
+    // JWS that cannot be parsed: the reason is kept.
+    const malformedJws = <String, (String, String)>{
+      'empty': ('', 'Invalid JWS compact serialization'),
+      'not a JWS': ('abc', 'Invalid JWS compact serialization'),
+      'two compact parts': ('a.b', 'Invalid JWS compact serialization'),
+      'more than one detached separator': (
+        'a..b..c',
+        'Invalid detached JWS format',
+      ),
+      'a header that is not base64url': (
+        '!!!..AAAA',
+        'JWS header is not base64url JSON',
+      ),
+      'a header that is not JSON': (
+        'bm90IGpzb24..AAAA',
+        'JWS header is not base64url JSON',
+      ),
+      'a signature that is not base64url': (
+        'eyJhbGciOiJFUzI1NksifQ..!!!',
+        'JWS signature is not base64url',
+      ),
       // [1]
-      'a header that is a JSON array': 'WzFd..AAAA',
+      'a header that is a JSON array': (
+        'WzFd..AAAA',
+        'JWS header is not a JSON object',
+      ),
       // {}
-      'a header without alg': 'e30..AAAA',
+      'a header without alg': (
+        'e30..AAAA',
+        'Missing or invalid alg in JWS header',
+      ),
       // {"alg":5}
-      'a header whose alg is a number': 'eyJhbGciOjV9..AAAA',
+      'a header whose alg is a number': (
+        'eyJhbGciOjV9..AAAA',
+        'Missing or invalid alg in JWS header',
+      ),
       // {"alg":"ES256K","kid":5}
-      'a header whose kid is a number':
-          'eyJhbGciOiJFUzI1NksiLCJraWQiOjV9..AAAA',
-    };
-    for (final MapEntry(key: label, value: value) in malformedJws.entries) {
-      test('refuses a jws that is $label', () async {
-        final signed = await sign();
-        final proof = Map<String, dynamic>.of(
-          signed['proof'] as Map<String, dynamic>,
-        );
-        proof['jws'] = value;
-
-        final result = await verify({...signed, 'proof': proof});
-
-        expect(result.isValid, isFalse);
-        expect(result.errors, hasLength(1));
-      });
-    }
-
-    // Well-formed JWS that do not fit the proof: the reason is kept.
-    const refusedJws = <String, (String, String)>{
+      'a header whose kid is a number': (
+        'eyJhbGciOiJFUzI1NksiLCJraWQiOjV9..AAAA',
+        'Invalid kid in JWS header',
+      ),
       // {"alg":"ES256K","b64":false}
       'a header with b64 false but without crit': (
         'eyJhbGciOiJFUzI1NksiLCJiNjQiOmZhbHNlfQ..AAAA',
@@ -322,6 +328,10 @@ void main() {
             '.cGF5bG9hZA.AAAA',
         'encoded payload must be empty',
       ),
+    };
+
+    // Well-formed JWS that do not fit the proof: the reason is kept.
+    const refusedJws = <String, (String, String)>{
       // {"alg":"ES256"}
       'signed with an unsupported alg': (
         'eyJhbGciOiJFUzI1NiJ9..AAAA',
@@ -340,8 +350,11 @@ void main() {
         'Payload mismatch',
       ),
     };
-    for (final MapEntry(key: label, value: (jws, reason))
-        in refusedJws.entries) {
+    for (final MapEntry(key: label, value: (jws, reason)) in {
+      for (final MapEntry(:key, :value) in malformedJws.entries)
+        'that is $key': value,
+      ...refusedJws,
+    }.entries) {
       test('refuses a jws $label', () async {
         final signed = await sign();
         final proof = Map<String, dynamic>.of(
