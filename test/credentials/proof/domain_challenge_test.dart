@@ -28,67 +28,204 @@ typedef _Verify =
       List<String>? domain,
     });
 
+typedef _GeneratorFactory =
+    EmbeddedProofGenerator Function(
+      DidSigner signer, {
+      String? challenge,
+      List<String>? domain,
+    });
+
+typedef _VerifierFactory =
+    EmbeddedProofVerifier Function(
+      String did,
+      DidResolver resolver, {
+      String? challenge,
+      List<String>? domain,
+    });
+
+const _did = 'did:web:signer.example.com';
+
+/// A document for the JCS suites, which canonicalize plain JSON.
+const _jsonDocument = <String, dynamic>{
+  'type': 'https://example.com/document/1.0',
+  'issuer': _did,
+};
+
+/// A document for Secp256k1Signature2019, which needs a JSON-LD context.
+const _jsonLdDocument = <String, dynamic>{
+  '@context': {'@vocab': 'https://example.com/document#'},
+  'type': 'Document',
+  'issuer': _did,
+};
+
+/// A credential for the Data Integrity RDFC suites, which require the
+/// credentials v2 or a data integrity context.
+const _credentialV2 = <String, dynamic>{
+  '@context': ['https://www.w3.org/ns/credentials/v2'],
+  'type': ['VerifiableCredential'],
+  'issuer': _did,
+  'credentialSubject': {'id': 'did:example:subject'},
+};
+
 /// VC Data Integrity "Verify Proof" steps 6 and 7: a verifier given a
 /// domain or challenge refuses a proof that does not carry the same.
+///
+/// Every proof verifier is covered, so a subclass that overrides `verify`
+/// cannot drop the check unnoticed.
 void main() {
-  group('DataIntegrityEddsaJcsVerifier', () {
-    const did = 'did:web:signer.example.com';
-    const vmId = '$did#key-1';
-    final keyPair = Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 1));
-    final resolver = _StaticResolver(
-      DidWeb.generateDocument(
-        did: did,
-        verificationMethodIds: [vmId],
-        publicKeys: [keyPair.publicKey],
-        relationships: {
-          VerificationRelationship.assertionMethod: [vmId],
-        },
-        serviceEndpoints: [],
-      ),
-    );
-
-    Future<Map<String, dynamic>> sign({
-      String? challenge,
-      List<String>? domain,
-    }) async {
-      final unsigned = <String, dynamic>{
-        'type': 'https://example.com/document/1.0',
-        'issuer': did,
-      };
-      final proof = await DataIntegrityEddsaJcsGenerator(
-        signer: DidSigner(
-          did: did,
-          didKeyId: vmId,
-          keyPair: keyPair,
-          signatureScheme: SignatureScheme.ed25519,
-        ),
-        challenge: challenge,
-        domain: domain,
-      ).generate(unsigned);
-      return {...unsigned, 'proof': proof.toJson()};
-    }
-
-    Future<VerificationResult> verify(
-      Map<String, dynamic> signed, {
-      String? challenge,
-      List<String>? domain,
-    }) => DataIntegrityEddsaJcsVerifier(
-      verifierDid: did,
-      didResolver: resolver,
+  _verifierGroup(
+    'DataIntegrityEddsaJcsVerifier',
+    keyPair: Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 1)),
+    scheme: SignatureScheme.ed25519,
+    document: _jsonDocument,
+    generator: (signer, {challenge, domain}) => DataIntegrityEddsaJcsGenerator(
+      signer: signer,
       challenge: challenge,
       domain: domain,
-    ).verify(signed);
+    ),
+    verifier: (did, resolver, {challenge, domain}) =>
+        DataIntegrityEddsaJcsVerifier(
+          verifierDid: did,
+          didResolver: resolver,
+          challenge: challenge,
+          domain: domain,
+        ),
+  );
 
-    _domainAndChallengeTests(sign, verify);
-  });
+  _verifierGroup(
+    'DataIntegrityEddsaRdfcVerifier',
+    keyPair: Ed25519KeyPair.fromSeed(Uint8List(32)..fillRange(0, 32, 1)),
+    scheme: SignatureScheme.ed25519,
+    document: _credentialV2,
+    generator: (signer, {challenge, domain}) => DataIntegrityEddsaRdfcGenerator(
+      signer: signer,
+      challenge: challenge,
+      domain: domain,
+    ),
+    verifier: (did, resolver, {challenge, domain}) =>
+        DataIntegrityEddsaRdfcVerifier(
+          issuerDid: did,
+          didResolver: resolver,
+          challenge: challenge,
+          domain: domain,
+        ),
+  );
 
-  group('Secp256k1Signature2019Verifier', () {
-    const did = 'did:web:secp-signer.example.com';
-    const vmId = '$did#key-1';
-    final (keyPair, _) = Secp256k1KeyPair.generate();
+  _verifierGroup(
+    'DataIntegrityEcdsaJcsVerifier',
+    keyPair: P256KeyPair.generate().$1,
+    scheme: SignatureScheme.ecdsa_p256_sha256,
+    document: _jsonDocument,
+    generator: (signer, {challenge, domain}) => DataIntegrityEcdsaJcsGenerator(
+      signer: signer,
+      challenge: challenge,
+      domain: domain,
+    ),
+    verifier: (did, resolver, {challenge, domain}) =>
+        DataIntegrityEcdsaJcsVerifier(
+          verifierDid: did,
+          didResolver: resolver,
+          challenge: challenge,
+          domain: domain,
+        ),
+  );
+
+  _verifierGroup(
+    'DataIntegrityEcdsaRdfcVerifier',
+    keyPair: P256KeyPair.generate().$1,
+    scheme: SignatureScheme.ecdsa_p256_sha256,
+    document: _credentialV2,
+    generator: (signer, {challenge, domain}) => DataIntegrityEcdsaRdfcGenerator(
+      signer: signer,
+      challenge: challenge,
+      domain: domain,
+    ),
+    verifier: (did, resolver, {challenge, domain}) =>
+        DataIntegrityEcdsaRdfcVerifier(
+          issuerDid: did,
+          didResolver: resolver,
+          challenge: challenge,
+          domain: domain,
+        ),
+  );
+
+  _verifierGroup(
+    'DataIntegrityMldsaJcsVerifier',
+    keyPair: MlDsa44KeyPair.generate().$1,
+    scheme: SignatureScheme.mldsa44,
+    document: _jsonDocument,
+    generator: (signer, {challenge, domain}) => DataIntegrityMldsaJcsGenerator(
+      signer: signer,
+      challenge: challenge,
+      domain: domain,
+    ),
+    verifier: (did, resolver, {challenge, domain}) =>
+        DataIntegrityMldsaJcsVerifier(
+          verifierDid: did,
+          didResolver: resolver,
+          challenge: challenge,
+          domain: domain,
+        ),
+  );
+
+  _verifierGroup(
+    'DataIntegrityMldsaRdfcVerifier',
+    keyPair: MlDsa44KeyPair.generate().$1,
+    scheme: SignatureScheme.mldsa44,
+    document: _credentialV2,
+    generator: (signer, {challenge, domain}) => DataIntegrityMldsaRdfcGenerator(
+      signer: signer,
+      challenge: challenge,
+      domain: domain,
+    ),
+    verifier: (did, resolver, {challenge, domain}) =>
+        DataIntegrityMldsaRdfcVerifier(
+          issuerDid: did,
+          didResolver: resolver,
+          challenge: challenge,
+          domain: domain,
+        ),
+  );
+
+  _verifierGroup(
+    'Secp256k1Signature2019Verifier',
+    keyPair: Secp256k1KeyPair.generate().$1,
+    scheme: SignatureScheme.ecdsa_secp256k1_sha256,
+    document: _jsonLdDocument,
+    generator: (signer, {challenge, domain}) => Secp256k1Signature2019Generator(
+      signer: signer,
+      challenge: challenge,
+      domain: domain,
+    ),
+    verifier: (did, resolver, {challenge, domain}) =>
+        Secp256k1Signature2019Verifier(
+          issuerDid: did,
+          didResolver: resolver,
+          challenge: challenge,
+          domain: domain,
+        ),
+  );
+}
+
+void _verifierGroup(
+  String name, {
+  required KeyPair keyPair,
+  required SignatureScheme scheme,
+  required Map<String, dynamic> document,
+  required _GeneratorFactory generator,
+  required _VerifierFactory verifier,
+}) {
+  group(name, () {
+    const vmId = '$_did#key-1';
+    final signer = DidSigner(
+      did: _did,
+      didKeyId: vmId,
+      keyPair: keyPair,
+      signatureScheme: scheme,
+    );
     final resolver = _StaticResolver(
       DidWeb.generateDocument(
-        did: did,
+        did: _did,
         verificationMethodIds: [vmId],
         publicKeys: [keyPair.publicKey],
         relationships: {
@@ -102,31 +239,21 @@ void main() {
       String? challenge,
       List<String>? domain,
     }) async {
-      final unsigned = <String, dynamic>{
-        '@context': {'@vocab': 'https://example.com/document#'},
-        'type': 'Document',
-        'issuer': did,
-      };
-      final proof = await Secp256k1Signature2019Generator(
-        signer: DidSigner(
-          did: did,
-          didKeyId: vmId,
-          keyPair: keyPair,
-          signatureScheme: SignatureScheme.ecdsa_secp256k1_sha256,
-        ),
+      final proof = await generator(
+        signer,
         challenge: challenge,
         domain: domain,
-      ).generate(unsigned);
-      return {...unsigned, 'proof': proof.toJson()};
+      ).generate(Map.of(document));
+      return {...document, 'proof': proof.toJson()};
     }
 
     Future<VerificationResult> verify(
       Map<String, dynamic> signed, {
       String? challenge,
       List<String>? domain,
-    }) => Secp256k1Signature2019Verifier(
-      issuerDid: did,
-      didResolver: resolver,
+    }) => verifier(
+      _did,
+      resolver,
       challenge: challenge,
       domain: domain,
     ).verify(signed);
