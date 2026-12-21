@@ -358,7 +358,7 @@ void main() {
         );
       });
 
-      for (final value in ['', 'abc', 'z!!!', 'u!!!']) {
+      for (final value in ['', 'abc', 'z!!!', 'u!!!', 'z€']) {
         test('refuses "$value" as invalid encoding', () {
           expect(
             () => ProofValidationUtils.decodeMultibaseProofValue(value),

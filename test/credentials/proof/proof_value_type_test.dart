@@ -28,6 +28,7 @@ void main() {
     'without a multibase prefix': 'abc',
     'not base58': 'z!!!',
     'not base64url': 'u!!!',
+    'base58 with a character above U+00FF': 'z€',
   };
 
   group('DataIntegrityEddsaJcsVerifier', () {

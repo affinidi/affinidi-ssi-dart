@@ -340,10 +340,13 @@ class ProofValidationUtils {
   static Uint8List decodeMultibaseProofValue(String proofValue) {
     try {
       return multiBaseToUint8List(proofValue);
-    } on FormatException catch (e) {
-      throw _invalidProofValue(e.message);
-    } on SsiException catch (e) {
-      throw _invalidProofValue(e.message);
+    } catch (e) {
+      // The base58 decoder throws a RangeError for a character above U+00FF.
+      throw _invalidProofValue(switch (e) {
+        FormatException(:final message) ||
+        SsiException(:final message) => message,
+        _ => '$e',
+      });
     }
   }
 
