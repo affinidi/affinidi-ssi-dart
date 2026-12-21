@@ -26,8 +26,9 @@ abstract class BaseJcsVerifier extends BaseDataIntegrityVerifier {
   ///
   /// [verifierDid]: The DID of the issuer whose credential this verifier will validate.
   /// [getNow]: Optional time supplier (defaults to `DateTime.now`).
-  /// [domain]: Optional expected domain(s).
-  /// [challenge]: Optional expected challenge string.
+  /// [domain]: Expected domains; a proof must hold exactly these, in any order.
+  /// [challenge]: Expected challenge; a proof must equal it. Issuing a fresh
+  /// one per request and refusing a reused one is the caller's job.
   /// [didResolver]: Optional custom DID resolver for offline/test verification.
   /// [verifiesPresentation]: Whether a presentation is verified. It decides
   /// the accepted proof purposes when [expectedProofPurpose] is null, and
