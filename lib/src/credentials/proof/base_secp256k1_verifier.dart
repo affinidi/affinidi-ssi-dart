@@ -90,7 +90,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   @override
   Future<VerificationResult> verify(
     Map<String, dynamic> document, {
-    DateTime Function()? getNow,
+    DateTime Function() getNow = _ownClock,
   }) async {
     try {
       final copy = Map.of(document);
@@ -117,7 +117,7 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
 
       final expiryResult = ProofValidationUtils.validateExpiry(
         proof,
-        (getNow ?? this.getNow)(),
+        (identical(getNow, _ownClock) ? this.getNow : getNow)(),
       );
       if (!expiryResult.isValid) {
         return expiryResult;
@@ -564,6 +564,12 @@ Uint8List _leftPad(Uint8List src, int length) {
   out.setRange(offset, length, src);
   return out;
 }
+
+/// The default for `verify`'s `getNow`, standing for "not given" so that
+/// the verifier's own clock is used. The parameter keeps the non-nullable
+/// type that [EmbeddedProofVerifier.verify] declares, so that a subclass
+/// overriding `verify` with that signature still compiles.
+DateTime _ownClock() => DateTime.now();
 
 /// Document loader function type.
 typedef LibDocumentLoader =

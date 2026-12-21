@@ -15,6 +15,38 @@ class _StaticResolver implements DidResolver {
   }
 }
 
+// These override verify with the signature EmbeddedProofVerifier declares,
+// so this file stops compiling if the verifiers' signature narrows it.
+class _OverridingSecp256k1Verifier extends Secp256k1Signature2019Verifier {
+  _OverridingSecp256k1Verifier({required super.issuerDid, super.didResolver});
+
+  int calls = 0;
+
+  @override
+  Future<VerificationResult> verify(
+    Map<String, dynamic> document, {
+    DateTime Function() getNow = DateTime.now,
+  }) {
+    calls++;
+    return super.verify(document, getNow: getNow);
+  }
+}
+
+class _OverridingEddsaJcsVerifier extends DataIntegrityEddsaJcsVerifier {
+  _OverridingEddsaJcsVerifier({required super.verifierDid, super.didResolver});
+
+  int calls = 0;
+
+  @override
+  Future<VerificationResult> verify(
+    Map<String, dynamic> document, {
+    DateTime Function() getNow = DateTime.now,
+  }) {
+    calls++;
+    return super.verify(document, getNow: getNow);
+  }
+}
+
 /// A verifier checks expiry against the clock it was created with, unless
 /// the call to `verify` passes its own.
 void main() {
@@ -39,6 +71,8 @@ void main() {
     required Future<Map<String, dynamic>> Function() sign,
     required EmbeddedProofVerifier Function(DateTime Function() getNow)
     verifierAt,
+    required ({int Function() calls, EmbeddedProofVerifier verifier}) Function()
+    overriding,
   }) {
     test('uses the clock it was created with', () async {
       final result = await verifierAt(() => afterExpiry).verify(await sign());
@@ -53,6 +87,23 @@ void main() {
 
       expect(result.isValid, isTrue, reason: result.errors.join(', '));
     });
+
+    test(
+      'can be overridden with the EmbeddedProofVerifier signature',
+      () async {
+        final (:calls, :verifier) = overriding();
+
+        final expired = await verifier.verify(
+          await sign(),
+          getNow: () => afterExpiry,
+        );
+        final valid = await verifier.verify(await sign());
+
+        expect(expired.errors, ['proof has expired']);
+        expect(valid.isValid, isTrue, reason: valid.errors.join(', '));
+        expect(calls(), 2);
+      },
+    );
   }
 
   group('Secp256k1Signature2019Verifier', () {
@@ -84,6 +135,13 @@ void main() {
         didResolver: resolver,
         getNow: getNow,
       ),
+      overriding: () {
+        final verifier = _OverridingSecp256k1Verifier(
+          issuerDid: did,
+          didResolver: resolver,
+        );
+        return (calls: () => verifier.calls, verifier: verifier);
+      },
     );
   });
 
@@ -115,6 +173,13 @@ void main() {
         didResolver: resolver,
         getNow: getNow,
       ),
+      overriding: () {
+        final verifier = _OverridingEddsaJcsVerifier(
+          verifierDid: did,
+          didResolver: resolver,
+        );
+        return (calls: () => verifier.calls, verifier: verifier);
+      },
     );
   });
 }
