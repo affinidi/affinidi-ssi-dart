@@ -85,10 +85,12 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   /// The field name containing the proof value.
   String get proofValueField;
 
+  /// [getNow], when given, replaces the clock this verifier was created
+  /// with.
   @override
   Future<VerificationResult> verify(
     Map<String, dynamic> document, {
-    DateTime Function() getNow = DateTime.now,
+    DateTime Function()? getNow,
   }) async {
     try {
       final copy = Map.of(document);
@@ -113,7 +115,10 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       final relationship = purposeCheck.relationship;
       if (relationship == null) return purposeCheck.result;
 
-      final expiryResult = ProofValidationUtils.validateExpiry(proof, getNow());
+      final expiryResult = ProofValidationUtils.validateExpiry(
+        proof,
+        (getNow ?? this.getNow)(),
+      );
       if (!expiryResult.isValid) {
         return expiryResult;
       }
