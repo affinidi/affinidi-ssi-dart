@@ -26,8 +26,9 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
   final DateTime Function() getNow;
 
   /// The domains this verifier operates in. When given, a proof's `domain`
-  /// must hold exactly the same strings, in any order, or it is refused. A
-  /// null or empty list checks nothing.
+  /// must hold exactly the same strings, in any order, or it is refused. Null
+  /// checks nothing. An empty list refuses every proof, so a domain list
+  /// left empty by missing configuration fails closed.
   final List<String>? domain;
 
   /// The challenge this verifier issued. When given, a proof's `challenge`

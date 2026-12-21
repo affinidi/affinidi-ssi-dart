@@ -79,14 +79,6 @@ class VpDomainChallengeVerifier implements VpVerifier {
       return VerificationResult.ok();
     }
 
-    // The shared same-set check skips an empty list, so refuse it here:
-    // a list left empty by missing configuration must not accept any domain.
-    if (expectedDomains != null && expectedDomains.isEmpty) {
-      return VerificationResult.invalid(
-        errors: ['invalid or missing proof.domain'],
-      );
-    }
-
     for (final proof in data.proof) {
       if (domainMatch == DomainMatch.anyOf &&
           expectedDomains != null &&

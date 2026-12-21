@@ -363,9 +363,17 @@ void _domainAndChallengeTests(_Sign sign, _Verify verify) {
       );
     });
 
-    test('an empty domain list checks nothing', () async {
-      expectValid(await verify(await sign(), domain: []));
-    });
+    for (final (label, signedDomain) in [
+      ('without a domain', null),
+      ('for a domain', ['verifier.example']),
+    ]) {
+      test('an empty domain list refuses a proof $label', () async {
+        expectRefused(
+          await verify(await sign(domain: signedDomain), domain: []),
+          'invalid or missing proof.domain',
+        );
+      });
+    }
   });
 
   group('a domain or challenge that is not a string', () {

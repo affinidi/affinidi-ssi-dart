@@ -119,9 +119,10 @@ class ProofValidationUtils {
   /// Proof" require.
   ///
   /// When [domain] is given, [proofDomain] (a string or a list of strings)
-  /// must hold exactly the same strings, in any order. When [challenge] is
-  /// given, [proofChallenge] must equal it. A value the verifier was not
-  /// given, or an empty [domain], is not checked.
+  /// must hold exactly the same strings, in any order. An empty [domain]
+  /// refuses every proof, so a domain list left empty by missing
+  /// configuration fails closed. When [challenge] is given, [proofChallenge]
+  /// must equal it. A value the verifier was not given is not checked.
   static VerificationResult validateDomainAndChallenge({
     required Object? proofDomain,
     required Object? proofChallenge,
@@ -129,8 +130,7 @@ class ProofValidationUtils {
     String? challenge,
   }) {
     if (domain != null &&
-        domain.isNotEmpty &&
-        !_holdsSameStrings(proofDomain, domain)) {
+        (domain.isEmpty || !_holdsSameStrings(proofDomain, domain))) {
       return VerificationResult.invalid(
         errors: ['invalid or missing proof.domain'],
       );
