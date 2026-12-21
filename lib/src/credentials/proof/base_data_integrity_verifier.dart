@@ -187,6 +187,13 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
           ],
         );
       } catch (e) {
+        // A suite may look up the signing key to choose its hash, as
+        // ecdsa-jcs-2019 does to tell P-256 from P-384. A key the DID
+        // document lacks then fails here, before signatureResult runs, and
+        // must give the same invalid result it would give there.
+        if (e is SsiException && ProofValidationUtils.refusesProof(e)) {
+          return VerificationResult.invalid(errors: [e.message]);
+        }
         final errorStr = e.toString();
         if (errorStr.contains('loading remote context failed')) {
           return VerificationResult.invalid(

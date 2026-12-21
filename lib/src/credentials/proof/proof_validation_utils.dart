@@ -314,7 +314,7 @@ class ProofValidationUtils {
         },
       );
     } on SsiException catch (e) {
-      if (!_refusesProof(e)) rethrow;
+      if (!refusesProof(e)) rethrow;
       return VerificationResult.invalid(errors: [e.message]);
     }
     if (!isValid) {
@@ -323,9 +323,9 @@ class ProofValidationUtils {
     return VerificationResult.ok();
   }
 
-  /// Whether [e] says the proof itself is at fault, so that
-  /// [signatureResult] reports it invalid instead of rethrowing.
-  static bool _refusesProof(SsiException e) =>
+  /// Whether [e] says the proof itself is at fault, so that a verifier
+  /// reports it invalid instead of rethrowing, as [signatureResult] does.
+  static bool refusesProof(SsiException e) =>
       e is InvalidProofException ||
       e.code == SsiExceptionType.invalidDidDocument.code;
 
