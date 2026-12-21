@@ -323,13 +323,33 @@ void main() async {
 
     test('should accept a presentation without a proof when nothing is '
         'given', () async {
-      final result = await verifyWithoutProof(domain: []);
+      final result = await verifyWithoutProof();
       expect(result.isValid, true, reason: result.errors.join(', '));
     });
 
-    test('should check nothing when an empty domain list is given', () async {
+    test('should fail for a presentation without a proof when an empty domain '
+        'list is given', () async {
+      final result = await verifyWithoutProof(domain: []);
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
+    });
+
+    test('should fail for a proof with a domain when an empty domain list is '
+        'given', () async {
+      final result = await issueAndVerify(
+        proofDomain: ['fun.com'],
+        proofChallenge: 'test-challenge',
+        domain: [],
+      );
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
+    });
+
+    test('should fail for a proof without a domain when an empty domain list '
+        'is given', () async {
       final result = await issueAndVerify(domain: []);
-      expect(result.isValid, true, reason: result.errors.join(', '));
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
     });
   });
 }

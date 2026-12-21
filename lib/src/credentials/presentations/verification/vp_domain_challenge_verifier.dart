@@ -38,7 +38,10 @@ enum DomainMatch {
 class VpDomainChallengeVerifier implements VpVerifier {
   /// The domains this verifier accepts. When given, a proof without a domain
   /// is refused, and the proof's domains are compared as [domainMatch] says.
-  /// A null or empty list checks nothing.
+  /// Null checks nothing. An empty list refuses every proof under
+  /// [DomainMatch.anyOf], so a domain list left empty by missing
+  /// configuration fails closed, and checks nothing under
+  /// [DomainMatch.sameSet], as in the proof verifiers.
   final List<String>? domain;
 
   /// How a proof's domains are compared with [domain]. Defaults to
@@ -74,7 +77,7 @@ class VpDomainChallengeVerifier implements VpVerifier {
           errors: ['invalid or missing proof.challenge'],
         );
       }
-      if (expectedDomains != null && expectedDomains.isNotEmpty) {
+      if (_requiresDomain) {
         return VerificationResult.invalid(
           errors: ['invalid or missing proof.domain'],
         );
@@ -85,7 +88,6 @@ class VpDomainChallengeVerifier implements VpVerifier {
     for (final proof in data.proof) {
       if (domainMatch == DomainMatch.anyOf &&
           expectedDomains != null &&
-          expectedDomains.isNotEmpty &&
           !_isEveryDomainAllowed(proof.domain, expectedDomains)) {
         return VerificationResult.invalid(
           errors: ['invalid or missing proof.domain'],
@@ -103,6 +105,11 @@ class VpDomainChallengeVerifier implements VpVerifier {
 
     return VerificationResult.ok();
   }
+
+  bool get _requiresDomain => switch (domainMatch) {
+    DomainMatch.anyOf => domain != null,
+    DomainMatch.sameSet => domain?.isNotEmpty ?? false,
+  };
 
   static bool _isEveryDomainAllowed(
     List<String>? proofDomain,
