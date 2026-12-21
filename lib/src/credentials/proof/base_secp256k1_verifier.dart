@@ -334,11 +334,20 @@ Future<bool> verifyJws(
     throw _refusedJws('Unsupported alg: $alg');
   }
 
-  // 4) b64 handling
-  final b64Raw = header.containsKey('b64') ? header['b64'] : null;
-  final bool b64 = b64Raw == null ? true : (b64Raw == true);
-  if (b64Raw == false) {
-    final crit = header['crit'];
+  // 4) crit and b64 handling (RFC 7515 section 4.1.11, RFC 7797)
+  final crit = header['crit'];
+  if (crit != null && (crit is! List || crit.isEmpty)) {
+    throw _malformedJws('Invalid crit in JWS header');
+  }
+  if (crit is List && crit.any((name) => name != 'b64')) {
+    throw _refusedJws('Unsupported crit parameter in JWS header');
+  }
+  final b64Raw = header['b64'];
+  if (b64Raw is! bool?) {
+    throw _malformedJws('Invalid b64 in JWS header');
+  }
+  final b64 = b64Raw ?? true;
+  if (!b64) {
     if (crit is! List || !crit.contains('b64')) {
       throw _malformedJws('Invalid header: b64=false must appear in crit');
     }

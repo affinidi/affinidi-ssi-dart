@@ -330,6 +330,26 @@ void main() {
             '.cGF5bG9hZA.AAAA',
         'encoded payload must be empty',
       ),
+      // {"alg":"ES256K","b64":"false"}
+      'a header whose b64 is a string': (
+        'eyJhbGciOiJFUzI1NksiLCJiNjQiOiJmYWxzZSJ9..AAAA',
+        'Invalid b64 in JWS header',
+      ),
+      // {"alg":"ES256K","b64":0}
+      'a header whose b64 is a number': (
+        'eyJhbGciOiJFUzI1NksiLCJiNjQiOjB9..AAAA',
+        'Invalid b64 in JWS header',
+      ),
+      // {"alg":"ES256K","crit":"b64"}
+      'a header whose crit is not a list': (
+        'eyJhbGciOiJFUzI1NksiLCJjcml0IjoiYjY0In0..AAAA',
+        'Invalid crit in JWS header',
+      ),
+      // {"alg":"ES256K","crit":[]}
+      'a header whose crit is empty': (
+        'eyJhbGciOiJFUzI1NksiLCJjcml0IjpbXX0..AAAA',
+        'Invalid crit in JWS header',
+      ),
     };
 
     // Well-formed JWS that do not fit the proof: the reason is kept.
@@ -350,6 +370,12 @@ void main() {
       'for another payload': (
         'eyJhbGciOiJFUzI1NksifQ.cGF5bG9hZA.AAAA',
         'Payload mismatch',
+      ),
+      // {"alg":"ES256K","b64":false,"crit":["b64","exp"]}
+      'with a crit parameter other than b64': (
+        'eyJhbGciOiJFUzI1NksiLCJiNjQiOmZhbHNlLCJjcml0IjpbImI2NCIsImV4cCJdfQ'
+            '..AAAA',
+        'Unsupported crit parameter',
       ),
     };
     for (final MapEntry(key: label, value: (jws, reason)) in {
