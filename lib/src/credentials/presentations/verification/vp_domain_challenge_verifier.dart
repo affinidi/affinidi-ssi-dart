@@ -1,6 +1,19 @@
 import '../../../types.dart';
+import '../../proof/proof_validation_utils.dart';
 import '../models/parsed_vp.dart';
 import 'vp_verifier.dart';
+
+/// How [VpDomainChallengeVerifier] compares a proof's domains with the
+/// domains it was given.
+enum DomainMatch {
+  /// Every domain in the proof must be one of the given domains, so a proof
+  /// for some of them passes. Earlier releases always compared this way.
+  anyOf,
+
+  /// The proof must hold exactly the given domains, in any order, as VC Data
+  /// Integrity 1.0 "Verify Proof" requires.
+  sameSet,
+}
 
 /// A verifier that checks the domain and challenge of a presentation's
 /// proofs against the values it was given.
@@ -23,10 +36,15 @@ import 'vp_verifier.dart';
 ///  }
 /// ```
 class VpDomainChallengeVerifier implements VpVerifier {
-  /// The domains this verifier accepts. When given, every domain in a proof
-  /// must be one of them, and a proof without a domain is refused. A null or
-  /// empty list checks nothing.
+  /// The domains this verifier accepts. When given, a proof without a domain
+  /// is refused, and the proof's domains are compared as [domainMatch] says.
+  /// A null or empty list checks nothing.
   final List<String>? domain;
+
+  /// How a proof's domains are compared with [domain]. Defaults to
+  /// [DomainMatch.anyOf], which keeps the behaviour of earlier releases;
+  /// [DomainMatch.sameSet] follows the spec.
+  final DomainMatch domainMatch;
 
   /// The challenge this verifier issued. When given, a proof's challenge
   /// must equal it, and a proof without one is refused.
@@ -37,11 +55,15 @@ class VpDomainChallengeVerifier implements VpVerifier {
   final String? challenge;
 
   /// Creates a [VpDomainChallengeVerifier].
-  VpDomainChallengeVerifier({this.domain, this.challenge});
+  VpDomainChallengeVerifier({
+    this.domain,
+    this.challenge,
+    this.domainMatch = DomainMatch.anyOf,
+  });
 
   @override
   Future<VerificationResult> verify(ParsedVerifiablePresentation data) async {
-    final allowedDomains = domain;
+    final expectedDomains = domain;
     final expectedChallenge = challenge;
 
     if (data.proof.isEmpty) {
@@ -52,7 +74,7 @@ class VpDomainChallengeVerifier implements VpVerifier {
           errors: ['invalid or missing proof.challenge'],
         );
       }
-      if (allowedDomains != null && allowedDomains.isNotEmpty) {
+      if (expectedDomains != null && expectedDomains.isNotEmpty) {
         return VerificationResult.invalid(
           errors: ['invalid or missing proof.domain'],
         );
@@ -61,29 +83,27 @@ class VpDomainChallengeVerifier implements VpVerifier {
     }
 
     for (final proof in data.proof) {
-      final proofDomain = proof.domain;
-      final proofChallenge = proof.challenge;
-
-      if (allowedDomains != null &&
-          allowedDomains.isNotEmpty &&
-          !_isEveryDomainAllowed(proofDomain, allowedDomains)) {
+      if (domainMatch == DomainMatch.anyOf &&
+          expectedDomains != null &&
+          expectedDomains.isNotEmpty &&
+          !_isEveryDomainAllowed(proof.domain, expectedDomains)) {
         return VerificationResult.invalid(
           errors: ['invalid or missing proof.domain'],
         );
       }
 
-      if (expectedChallenge != null && proofChallenge != expectedChallenge) {
-        return VerificationResult.invalid(
-          errors: ['invalid or missing proof.challenge'],
-        );
-      }
+      final result = ProofValidationUtils.validateDomainAndChallenge(
+        proofDomain: proof.domain,
+        proofChallenge: proof.challenge,
+        domain: domainMatch == DomainMatch.sameSet ? expectedDomains : null,
+        challenge: expectedChallenge,
+      );
+      if (!result.isValid) return result;
     }
 
     return VerificationResult.ok();
   }
 
-  /// Whether [proofDomain] names at least one domain and every one of them is
-  /// in [allowedDomains].
   static bool _isEveryDomainAllowed(
     List<String>? proofDomain,
     List<String> allowedDomains,

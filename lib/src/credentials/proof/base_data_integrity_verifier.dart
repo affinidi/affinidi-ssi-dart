@@ -133,7 +133,8 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
 
       final domainAndChallengeResult =
           ProofValidationUtils.validateDomainAndChallenge(
-            proof,
+            proofDomain: proof['domain'],
+            proofChallenge: proof['challenge'],
             domain: domain,
             challenge: challenge,
           );

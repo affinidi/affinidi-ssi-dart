@@ -132,7 +132,8 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
 
       final domainAndChallengeResult =
           ProofValidationUtils.validateDomainAndChallenge(
-            proof,
+            proofDomain: proof['domain'],
+            proofChallenge: proof['challenge'],
             domain: domain,
             challenge: challenge,
           );

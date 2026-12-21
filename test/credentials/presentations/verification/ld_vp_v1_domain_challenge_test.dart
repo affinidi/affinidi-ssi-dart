@@ -94,6 +94,7 @@ void main() async {
       String? proofChallenge,
       List<String>? domain,
       String? challenge,
+      DomainMatch domainMatch = DomainMatch.anyOf,
     }) async {
       final issued = await LdVpDm1Suite().issue(
         unsignedData: VpDataModelV1.fromMutable(v1Vp),
@@ -106,6 +107,7 @@ void main() async {
       return VpDomainChallengeVerifier(
         domain: domain,
         challenge: challenge,
+        domainMatch: domainMatch,
       ).verify(issued);
     }
 
@@ -148,6 +150,72 @@ void main() async {
         expect(result.isValid, true, reason: result.errors.join(', '));
       },
     );
+
+    test('should fail for a proof for more domains than given', () async {
+      final result = await issueAndVerify(
+        proofDomain: ['fun.com', 'other.com'],
+        proofChallenge: 'test-challenge',
+        domain: ['fun.com'],
+        challenge: 'test-challenge',
+      );
+      expect(result.isValid, false);
+      expect(result.errors, ['invalid or missing proof.domain']);
+    });
+
+    group('when the same domains are required', () {
+      test('should accept the same domains in another order', () async {
+        final result = await issueAndVerify(
+          proofDomain: ['other.com', 'fun.com'],
+          proofChallenge: 'test-challenge',
+          domain: ['fun.com', 'other.com'],
+          challenge: 'test-challenge',
+          domainMatch: DomainMatch.sameSet,
+        );
+        expect(result.isValid, true, reason: result.errors.join(', '));
+      });
+
+      test('should fail for a proof for fewer domains than given', () async {
+        final result = await issueAndVerify(
+          proofDomain: ['fun.com'],
+          proofChallenge: 'test-challenge',
+          domain: ['fun.com', 'other.com'],
+          challenge: 'test-challenge',
+          domainMatch: DomainMatch.sameSet,
+        );
+        expect(result.isValid, false);
+        expect(result.errors, ['invalid or missing proof.domain']);
+      });
+
+      test('should fail for a proof for more domains than given', () async {
+        final result = await issueAndVerify(
+          proofDomain: ['fun.com', 'other.com'],
+          proofChallenge: 'test-challenge',
+          domain: ['fun.com'],
+          challenge: 'test-challenge',
+          domainMatch: DomainMatch.sameSet,
+        );
+        expect(result.isValid, false);
+        expect(result.errors, ['invalid or missing proof.domain']);
+      });
+
+      test('should fail for a proof without a domain', () async {
+        final result = await issueAndVerify(
+          domain: ['fun.com'],
+          domainMatch: DomainMatch.sameSet,
+        );
+        expect(result.isValid, false);
+        expect(result.errors, ['invalid or missing proof.domain']);
+      });
+
+      test('should check nothing when an empty domain list is given', () async {
+        final result = await issueAndVerify(
+          proofDomain: ['fun.com'],
+          domain: [],
+          domainMatch: DomainMatch.sameSet,
+        );
+        expect(result.isValid, true, reason: result.errors.join(', '));
+      });
+    });
 
     test(
       'should accept any domain and challenge when none are given',
