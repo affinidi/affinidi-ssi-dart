@@ -3,6 +3,31 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-21
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`ssi` - `v4.6.1`](#ssi---v461)
+
+---
+
+#### `ssi` - `v4.6.1`
+
+ - **FIX**: return an invalid result instead of throwing for a malformed proof ([#315](https://github.com/affinidi/affinidi-ssi-dart/issues/315)).
+
+## 4.6.1
+
+ - **FIX**: return an invalid result instead of throwing for a malformed proof ([#315](https://github.com/affinidi/affinidi-ssi-dart/issues/315)).
+
+
 ## 2026-12-18
 
 ### Changes
