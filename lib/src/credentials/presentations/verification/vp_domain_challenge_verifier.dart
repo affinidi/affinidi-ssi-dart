@@ -72,14 +72,9 @@ class VpDomainChallengeVerifier implements VpVerifier {
     if (data.proof.isEmpty) {
       // Without a proof there is nothing to bind the presentation to the
       // configured values, so only an unconfigured verifier accepts it.
-      if (expectedChallenge != null) {
+      if (expectedChallenge != null || _requiresDomain) {
         return VerificationResult.invalid(
-          errors: ['invalid or missing proof.challenge'],
-        );
-      }
-      if (_requiresDomain) {
-        return VerificationResult.invalid(
-          errors: ['invalid or missing proof.domain'],
+          errors: ['presentation has no proof'],
         );
       }
       return VerificationResult.ok();

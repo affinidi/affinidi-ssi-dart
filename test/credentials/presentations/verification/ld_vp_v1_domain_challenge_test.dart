@@ -311,14 +311,14 @@ void main() async {
         'given', () async {
       final result = await verifyWithoutProof(challenge: 'test-challenge');
       expect(result.isValid, false);
-      expect(result.errors, ['invalid or missing proof.challenge']);
+      expect(result.errors, ['presentation has no proof']);
     });
 
     test('should fail for a presentation without a proof when a domain is '
         'given', () async {
       final result = await verifyWithoutProof(domain: ['fun.com']);
       expect(result.isValid, false);
-      expect(result.errors, ['invalid or missing proof.domain']);
+      expect(result.errors, ['presentation has no proof']);
     });
 
     test('should accept a presentation without a proof when nothing is '
@@ -331,7 +331,7 @@ void main() async {
         'list is given', () async {
       final result = await verifyWithoutProof(domain: []);
       expect(result.isValid, false);
-      expect(result.errors, ['invalid or missing proof.domain']);
+      expect(result.errors, ['presentation has no proof']);
     });
 
     test('should fail for a proof with a domain when an empty domain list is '
