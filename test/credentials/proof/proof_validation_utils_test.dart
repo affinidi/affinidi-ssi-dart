@@ -1,3 +1,4 @@
+import 'package:ssi/src/credentials/proof/invalid_proof_exception.dart';
 import 'package:ssi/src/credentials/proof/proof_validation_utils.dart';
 import 'package:ssi/src/did/did_manager/verification_relationship.dart';
 import 'package:ssi/src/exceptions/ssi_exception.dart';
@@ -363,7 +364,7 @@ void main() {
           expect(
             () => ProofValidationUtils.decodeMultibaseProofValue(value),
             throwsA(
-              isA<SsiException>().having(
+              isA<InvalidProofException>().having(
                 (e) => e.code,
                 'code',
                 SsiExceptionType.invalidEncoding.code,
@@ -445,7 +446,7 @@ void main() {
 
       test('is invalid for a proof value that cannot be decoded', () async {
         final result = await run(
-          () async => throw SsiException(
+          () async => throw InvalidProofException(
             message: 'proof value is not valid multibase',
             code: SsiExceptionType.invalidEncoding.code,
           ),
@@ -457,7 +458,7 @@ void main() {
         'is invalid for a proof value that does not fit the proof',
         () async {
           final result = await run(
-            () async => throw SsiException(
+            () async => throw InvalidProofException(
               message: 'kid mismatch',
               code: SsiExceptionType.failedIntegrityVerification.code,
             ),
@@ -465,6 +466,28 @@ void main() {
           expect(result.errors, ['kid mismatch']);
         },
       );
+
+      for (final type in [
+        SsiExceptionType.invalidEncoding,
+        SsiExceptionType.failedIntegrityVerification,
+      ]) {
+        test(
+          'rethrows ${type.code} from elsewhere, such as a DID resolver',
+          () async {
+            await expectLater(
+              run(
+                () async => throw SsiException(
+                  message: 'garbled upstream response',
+                  code: type.code,
+                ),
+              ),
+              throwsA(
+                isA<SsiException>().having((e) => e.code, 'code', type.code),
+              ),
+            );
+          },
+        );
+      }
 
       test('rethrows other failures such as DID resolution', () async {
         await expectLater(

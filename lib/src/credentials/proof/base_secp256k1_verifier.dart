@@ -13,6 +13,7 @@ import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../../util/base64_util.dart';
 import 'embedded_proof_suite.dart';
+import 'invalid_proof_exception.dart';
 import 'proof_purpose.dart';
 import 'proof_validation_utils.dart';
 import 'remote_context_loader.dart';
@@ -439,15 +440,19 @@ Future<bool> verifyJws(
 }
 
 /// The JWS comes from the document being verified, so a malformed one is
-/// reported with [SsiExceptionType.invalidEncoding], which
+/// reported as an [InvalidProofException] with
+/// [SsiExceptionType.invalidEncoding], which
 /// [ProofValidationUtils.signatureResult] turns into an invalid proof.
-SsiException _malformedJws(String message) =>
-    SsiException(message: message, code: SsiExceptionType.invalidEncoding.code);
+SsiException _malformedJws(String message) => InvalidProofException(
+  message: message,
+  code: SsiExceptionType.invalidEncoding.code,
+);
 
 /// A well-formed JWS that does not fit the proof (wrong alg, kid or payload)
-/// is reported with [SsiExceptionType.failedIntegrityVerification], which
+/// is reported as an [InvalidProofException] with
+/// [SsiExceptionType.failedIntegrityVerification], which
 /// [ProofValidationUtils.signatureResult] turns into an invalid proof.
-SsiException _refusedJws(String message) => SsiException(
+SsiException _refusedJws(String message) => InvalidProofException(
   message: message,
   code: SsiExceptionType.failedIntegrityVerification.code,
 );

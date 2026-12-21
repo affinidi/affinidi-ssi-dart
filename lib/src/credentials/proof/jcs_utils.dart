@@ -7,6 +7,7 @@ import '../../exceptions/ssi_exception.dart';
 import '../../exceptions/ssi_exception_type.dart';
 import '../../types.dart';
 import '../../util/jcs_util.dart';
+import 'invalid_proof_exception.dart';
 
 /// Utilities for JSON Canonicalization Scheme (JCS) cryptosuites.
 ///
@@ -142,12 +143,12 @@ class JcsUtils {
   ///
   /// Returns the decoded signature bytes.
   ///
-  /// Throws [SsiException] if encoding is invalid.
+  /// Throws [InvalidProofException] if encoding is invalid.
   static Uint8List decodeJcsSignature(String proofValue, String cryptosuite) {
     try {
       return multiBaseToUint8List(proofValue);
     } catch (e) {
-      throw SsiException(
+      throw InvalidProofException(
         message:
             'JCS cryptosuite $cryptosuite requires valid multibase encoding. Error: $e',
         code: SsiExceptionType.invalidEncoding.code,
