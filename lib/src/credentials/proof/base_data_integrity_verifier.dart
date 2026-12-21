@@ -99,8 +99,8 @@ abstract class BaseDataIntegrityVerifier extends EmbeddedProofSuiteVerifyOptions
       if (!validationResult.isValid) {
         return validationResult;
       }
-      // Verification removes the proof value and adds fields to the proof it
-      // works on, so it works on a copy and leaves the caller's map as it was.
+      // Verification removes the proof value from the proof it works on, so
+      // it works on a copy and leaves the caller's map as it was.
       final proof = Map<String, dynamic>.of(
         documentProof as Map<String, dynamic>,
       );
