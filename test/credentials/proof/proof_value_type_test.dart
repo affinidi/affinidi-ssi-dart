@@ -276,7 +276,9 @@ void main() {
       });
     }
 
-    // JWS that cannot be parsed: the reason is kept.
+    // Malformed JWS: it cannot be parsed, or its header breaks a JWS rule.
+    // verify() reports these and the ones below the same way; the split
+    // follows verifyJws, and each case checks its reason.
     const malformedJws = <String, (String, String)>{
       'empty': ('', 'Invalid JWS compact serialization'),
       'not a JWS': ('abc', 'Invalid JWS compact serialization'),

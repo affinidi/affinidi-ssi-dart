@@ -1,10 +1,21 @@
 import 'package:ssi/src/credentials/proof/invalid_proof_exception.dart';
 import 'package:ssi/src/credentials/proof/proof_validation_utils.dart';
+import 'package:ssi/src/did/did_document/did_document.dart';
 import 'package:ssi/src/did/did_manager/verification_relationship.dart';
+import 'package:ssi/src/did/did_resolver.dart';
 import 'package:ssi/src/exceptions/ssi_exception.dart';
 import 'package:ssi/src/exceptions/ssi_exception_type.dart';
 import 'package:ssi/src/types.dart';
 import 'package:test/test.dart';
+
+class _ThrowingResolver implements DidResolver {
+  _ThrowingResolver(this.error);
+
+  final SsiException error;
+
+  @override
+  Future<DidDocument> resolveDid(String did) async => throw error;
+}
 
 void main() {
   group('ProofValidationUtils', () {
@@ -471,14 +482,34 @@ void main() {
         SsiExceptionType.invalidEncoding,
         SsiExceptionType.failedIntegrityVerification,
       ]) {
+        test('rethrows ${type.code} from verifySignature', () async {
+          await expectLater(
+            run(
+              () async => throw SsiException(
+                message: 'garbled upstream response',
+                code: type.code,
+              ),
+            ),
+            throwsA(
+              isA<SsiException>().having((e) => e.code, 'code', type.code),
+            ),
+          );
+        });
+
         test(
-          'rethrows ${type.code} from elsewhere, such as a DID resolver',
+          'rethrows ${type.code} from the DID resolver it checks the key with',
           () async {
             await expectLater(
-              run(
-                () async => throw SsiException(
-                  message: 'garbled upstream response',
-                  code: type.code,
+              ProofValidationUtils.signatureResult(
+                VerificationRelationship.assertionMethod,
+                () async => true,
+                issuerDid: 'did:example:issuer',
+                verificationMethod: Uri.parse('did:example:issuer#key-1'),
+                didResolver: _ThrowingResolver(
+                  SsiException(
+                    message: 'garbled upstream response',
+                    code: type.code,
+                  ),
                 ),
               ),
               throwsA(
