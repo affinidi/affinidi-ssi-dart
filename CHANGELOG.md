@@ -3,6 +3,31 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-22
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`ssi` - `v4.7.0`](#ssi---v470)
+
+---
+
+#### `ssi` - `v4.7.0`
+
+ - **FEAT**: stop proof replay by enforcing the domain and challenge a verifier is given ([#316](https://github.com/affinidi/affinidi-ssi-dart/issues/316)).
+
+## 4.7.0
+
+ - **FEAT**: stop proof replay by enforcing the domain and challenge a verifier is given ([#316](https://github.com/affinidi/affinidi-ssi-dart/issues/316)).
+
+
 ## 2026-12-21
 
 ### Changes
