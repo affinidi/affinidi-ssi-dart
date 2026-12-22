@@ -6,14 +6,32 @@
 /// another request.
 ///
 /// Without [expectedAudience] and [expectedNonce], a key binding JWT made
-/// for another verifier or another request is accepted until it is
-/// [maxAge] old. Set both whenever you verify presentations you requested.
+/// for another verifier or another request is accepted until [maxAge] plus
+/// [clockSkew] after it was made. Set both whenever you verify
+/// presentations you requested.
+///
+/// The key binding JWT `iat` is accepted from [clockSkew] in the future to
+/// [maxAge] in the past, so a key binding JWT stays valid for up to
+/// [maxAge] plus [clockSkew] after it was made.
 class SdJwtKeyBindingOptions {
   /// Default for [maxAge].
   static const defaultMaxAge = Duration(minutes: 5);
 
+  /// Default for [clockSkew].
+  static const defaultClockSkew = Duration(minutes: 5);
+
   /// How old the key binding JWT `iat` may be.
+  ///
+  /// A key binding JWT whose `iat` is ahead of the verifier's clock (by at
+  /// most [clockSkew]) is accepted for that much longer, so the full window
+  /// is [maxAge] plus [clockSkew].
   final Duration maxAge;
+
+  /// How far in the future the key binding JWT `iat` may be, to allow for
+  /// the holder's clock running ahead of the verifier's. 5 minutes by
+  /// default; [Duration.zero] refuses any `iat` in the future. Must not be
+  /// negative: verification throws [ArgumentError] if it is.
+  final Duration clockSkew;
 
   /// When set, the key binding JWT `aud` must equal it.
   final String? expectedAudience;
@@ -33,6 +51,7 @@ class SdJwtKeyBindingOptions {
   /// Creates [SdJwtKeyBindingOptions].
   const SdJwtKeyBindingOptions({
     this.maxAge = defaultMaxAge,
+    this.clockSkew = defaultClockSkew,
     this.expectedAudience,
     this.expectedNonce,
     this.requireKeyBinding = true,
