@@ -5,6 +5,7 @@ import 'package:base_codecs/base_codecs.dart';
 import '../credentials/models/field_types/context.dart';
 import '../exceptions/ssi_exception.dart';
 import '../exceptions/ssi_exception_type.dart';
+import '../key_pair/mldsa_key_pair.dart' show MlDsaParameterSet;
 import '../key_pair/public_key.dart';
 import '../types.dart';
 import '../utility.dart';
@@ -130,6 +131,63 @@ DidDocument _buildOtherDoc(
   );
 }
 
+/// Builds a DID document for ML-DSA (44, 65 or 87) keys.
+///
+/// ML-DSA is signature-only, so the document carries no key agreement
+/// relationship. The verification method is a `Multikey`.
+///
+/// [keyPart] must already have been validated with [_decodeMlDsaMultikey];
+/// it is not decoded again here.
+DidDocument _buildMlDsaDoc(List<String> context, String id, String keyPart) {
+  final verificationKeyId = '$id#z$keyPart';
+  final verification = VerificationMethodMultibase(
+    id: verificationKeyId,
+    controller: id,
+    type: 'Multikey',
+    publicKeyMultibase: 'z$keyPart',
+  );
+  return DidDocument.create(
+    context: JsonLdContext.fromJson(context),
+    id: id,
+    verificationMethod: [verification],
+    assertionMethod: [verificationKeyId],
+    authentication: [verificationKeyId],
+    capabilityDelegation: [verificationKeyId],
+    capabilityInvocation: [verificationKeyId],
+  );
+}
+
+/// Returns the multikey bytes of [keyPart] when it is a well-formed ML-DSA
+/// public key (multicodec prefix and exact key length for its parameter set),
+/// otherwise `null`.
+Uint8List? _decodeMlDsaMultikey(String keyPart) {
+  // The shortest ML-DSA key (ML-DSA-44) encodes to well over 1000 characters;
+  // skip decoding anything shorter.
+  if (keyPart.length < 1000 || keyPart.length > _maxKeyPartLength) return null;
+  final Uint8List bytes;
+  try {
+    bytes = base58Bitcoin.decode(keyPart);
+    // ignore: avoid_catching_errors
+  } on ArgumentError {
+    return null;
+  } on FormatException {
+    return null;
+  }
+  for (final set in MlDsaParameterSet.all) {
+    final indicator = keyIndicators[set.keyType]!.indicator;
+    if (bytes.length == indicator.length + set.publicKeyBytes &&
+        bytes[0] == indicator[0] &&
+        bytes[1] == indicator[1]) {
+      return bytes;
+    }
+  }
+  return null;
+}
+
+/// Longest key part of any supported did:key: ML-DSA-87 (2592 byte key plus a
+/// 2 byte multicodec prefix) encodes to about 3543 base58 characters.
+const _maxKeyPartLength = 3600;
+
 /// A utility class for working with the "did:key" method.
 ///
 /// This class provides methods to create and resolve DIDs using the "did:key" method.
@@ -140,6 +198,11 @@ class DidKey {
     'https://www.w3.org/ns/did/v1',
     'https://w3id.org/security/suites/ed25519-2020/v1',
     'https://w3id.org/security/suites/x25519-2020/v1',
+  ];
+
+  static const _contextMultikey = [
+    'https://www.w3.org/ns/did/v1',
+    'https://w3id.org/security/multikey/v1',
   ];
 
   static const _context2 = [
@@ -183,6 +246,7 @@ class DidKey {
   /// - Secp256k1
   /// - P384
   /// - P521
+  /// - ML-DSA-44, ML-DSA-65 and ML-DSA-87 (signature only, no key agreement)
   ///
   /// [did] - The DID string to resolve
   ///
@@ -219,6 +283,17 @@ class DidKey {
 
   static DidDocument _buildDoc(String multibase, String id) {
     final keyPart = multibase.substring(1);
+    // The DID can come from an untrusted JWT `kid`; refuse oversized input
+    // before any base58 decoding, which is quadratic in its length.
+    if (keyPart.length > _maxKeyPartLength) {
+      throw SsiException(
+        message: 'did:key is too long to be a supported key.',
+        code: SsiExceptionType.invalidDidKey.code,
+      );
+    }
+    if (_decodeMlDsaMultikey(keyPart) != null) {
+      return _buildMlDsaDoc(_contextMultikey, id, keyPart);
+    }
     if (keyPart.startsWith('6Mk')) {
       return _buildEDDoc(_context, id, keyPart);
     } else if (keyPart.startsWith('6LS')) {

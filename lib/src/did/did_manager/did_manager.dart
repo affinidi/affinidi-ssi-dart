@@ -196,7 +196,9 @@ abstract class DidManager {
           VerificationRelationship.capabilityDelegation,
         };
       case KeyType.mldsa44:
-        // ML-DSA-44 is a signature-only algorithm; it MUST NOT be used
+      case KeyType.mldsa65:
+      case KeyType.mldsa87:
+        // ML-DSA is a signature-only algorithm; it MUST NOT be used
         // for key agreement / ECDH.
         return {
           VerificationRelationship.authentication,
