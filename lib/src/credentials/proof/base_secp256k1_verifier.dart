@@ -27,10 +27,18 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
   /// Function to get the current time.
   final DateTime Function() getNow;
 
-  /// Optional domain restriction.
+  /// The domains this verifier operates in. When given, a proof's `domain`
+  /// must hold exactly the same strings, in any order, or it is refused. Null
+  /// checks nothing. An empty list refuses every proof, so a domain list
+  /// left empty by missing configuration fails closed.
   final List<String>? domain;
 
-  /// Optional challenge value.
+  /// The challenge this verifier issued. When given, a proof's `challenge`
+  /// must equal it, or it is refused.
+  ///
+  /// The verifier only compares the two: issuing a fresh challenge for each
+  /// request and refusing one already used is the caller's job, and is what
+  /// keeps a captured proof from being replayed.
   final String? challenge;
 
   /// Optional custom DID resolver for offline/test verification.
@@ -122,6 +130,15 @@ abstract class BaseSecp256k1Verifier extends EmbeddedProofSuiteVerifyOptions
       if (!expiryResult.isValid) {
         return expiryResult;
       }
+
+      final domainAndChallengeResult =
+          ProofValidationUtils.validateDomainAndChallenge(
+            proofDomain: proof['domain'],
+            proofChallenge: proof['challenge'],
+            domain: domain,
+            challenge: challenge,
+          );
+      if (!domainAndChallengeResult.isValid) return domainAndChallengeResult;
 
       final Uri verificationMethod;
       try {
