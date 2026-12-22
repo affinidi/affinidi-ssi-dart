@@ -175,4 +175,26 @@ void main() {
       );
     });
   });
+
+  group('hostile input', () {
+    test('an AKP key with a non-string alg is rejected with SsiException', () {
+      // The JWK is rejected when the DID document is parsed, so a verifier
+      // never sees it.
+      final (keyPair, _) = MlDsa44KeyPair.generate();
+      final jwk = Map<String, dynamic>.from(
+        DidKey.generateDocument(
+          keyPair.publicKey,
+        ).verificationMethod.first.asJwk().toJson(),
+      )..['alg'] = 123;
+
+      expect(() => Jwk.fromJson(jwk), throwsA(isA<SsiException>()));
+    });
+
+    test('an oversized did:key is refused for every key type', () {
+      for (final prefix in ['6Mk', '6LS', 'Dn', 'Q3s', '82', '2J9', '1']) {
+        final did = 'did:key:z$prefix${'1' * 20000}';
+        expect(() => DidKey.resolve(did), throwsA(isA<SsiException>()));
+      }
+    });
+  });
 }

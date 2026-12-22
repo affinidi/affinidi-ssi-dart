@@ -156,6 +156,14 @@ class HybridJws {
 
   /// Verifies a hybrid [jws] in General JWS JSON Serialization.
   ///
+  /// [expectedDids] are the DIDs the caller trusts to have signed: every
+  /// signature's `kid` must belong to one of them. This binds both signatures
+  /// to the expected identity. Without it, an attacker who can forge only the
+  /// classical signature of a victim could pair it with a valid ML-DSA
+  /// signature from a key they control and both signatures would verify. A
+  /// did:key holds a single key, so a hybrid identity made of two did:keys
+  /// needs both of its DIDs in the set.
+  ///
   /// [didResolver] resolves the signers' DIDs (default: the universal
   /// resolver). [relationship] is the verification relationship every signing
   /// key must hold; pass the one matching what the signature proves, for
@@ -167,12 +175,19 @@ class HybridJws {
   /// [HybridJwsVerification.isValid].
   static Future<HybridJwsVerification> verify(
     Map<String, dynamic> jws, {
+    required Set<String> expectedDids,
     DidResolver? didResolver,
     VerificationRelationship? relationship,
     Set<String>? allowedAlgorithms,
   }) async {
     try {
-      return await _verify(jws, didResolver, relationship, allowedAlgorithms);
+      return await _verify(
+        jws,
+        expectedDids,
+        didResolver,
+        relationship,
+        allowedAlgorithms,
+      );
     } catch (e) {
       return HybridJwsVerification._(isValid: false, error: 'Invalid JWS: $e');
     }
@@ -180,6 +195,7 @@ class HybridJws {
 
   static Future<HybridJwsVerification> _verify(
     Map<String, dynamic> jws,
+    Set<String> expectedDids,
     DidResolver? didResolver,
     VerificationRelationship? relationship,
     Set<String>? allowedAlgorithms,
@@ -224,6 +240,9 @@ class HybridJws {
         return fail('algorithm $alg is not supported');
       }
       final did = Uri.parse(kid).removeFragment().toString();
+      if (!expectedDids.contains(did)) {
+        return fail('signer $did is not an expected signer');
+      }
 
       final verifier = await DidVerifier.create(
         algorithm: scheme,

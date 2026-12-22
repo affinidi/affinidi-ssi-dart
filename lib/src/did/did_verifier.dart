@@ -256,8 +256,8 @@ class DidVerifier implements Verifier {
   /// `multiKeyToJwk` (`kty` `AKP`, `alg` `ML-DSA-xx`, public key in `pub`),
   /// otherwise `null`.
   static MlDsaParameterSet? _mlDsaParameterSet(Map<String, dynamic> jwk) =>
-      jwk['kty'] == 'AKP' && jwk['pub'] is String
-      ? MlDsaParameterSet.forAlg(jwk['alg'] as String?)
+      jwk['kty'] == 'AKP' && jwk['pub'] is String && jwk['alg'] is String
+      ? MlDsaParameterSet.forAlg(jwk['alg'] as String)
       : null;
 
   static bool _isAlgorithmCompatibleWithJwk(

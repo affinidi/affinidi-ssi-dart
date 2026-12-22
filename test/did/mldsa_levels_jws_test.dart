@@ -313,7 +313,11 @@ void main() {
         });
 
         Future<HybridJwsVerification> verify(Map<String, dynamic> value) =>
-            HybridJws.verify(value, didResolver: resolver);
+            HybridJws.verify(
+              value,
+              didResolver: resolver,
+              expectedDids: {classicalDoc.id, pq.document.id},
+            );
 
         test('verifies and returns the payload and both signers', () async {
           final result = await verify(jws);
@@ -399,9 +403,40 @@ void main() {
           expect((await verify(forged)).isValid, isFalse);
         });
 
+        test('rejects a PQ signer that is not the expected one', () async {
+          // Classical signature of the expected identity paired with a valid
+          // ML-DSA signature from an attacker's own key.
+          final attacker = _newSigner(set);
+          final forged = await HybridJws.signJson(
+            payload: {'nonce': 'abc', 'state': 'xyz'},
+            classicalSigner: classical,
+            postQuantumSigner: attacker.signer,
+          );
+          final resolverWithAttacker = _FixedResolver([
+            classicalDoc,
+            pq.document,
+            attacker.document,
+          ]);
+          final result = await HybridJws.verify(
+            forged,
+            didResolver: resolverWithAttacker,
+            expectedDids: {classicalDoc.id, pq.document.id},
+          );
+          expect(result.isValid, isFalse);
+          expect(result.error, contains('not an expected signer'));
+          // The signature itself is valid when the caller trusts the attacker.
+          final trusting = await HybridJws.verify(
+            forged,
+            didResolver: resolverWithAttacker,
+            expectedDids: {classicalDoc.id, attacker.document.id},
+          );
+          expect(trusting.isValid, isTrue, reason: trusting.error);
+        });
+
         test('honours the algorithm allowlist', () async {
           final denied = await HybridJws.verify(
             jws,
+            expectedDids: {classicalDoc.id, pq.document.id},
             didResolver: resolver,
             allowedAlgorithms: {'Ed25519', 'ML-DSA-65', 'ML-DSA-87'}
               ..remove(set.name),
@@ -409,6 +444,7 @@ void main() {
           expect(denied.isValid, isFalse);
           final allowed = await HybridJws.verify(
             jws,
+            expectedDids: {classicalDoc.id, pq.document.id},
             didResolver: resolver,
             allowedAlgorithms: {'Ed25519', set.name},
           );
@@ -460,7 +496,11 @@ void main() {
           ],
         },
       ]) {
-        final result = await HybridJws.verify(value, didResolver: resolver);
+        final result = await HybridJws.verify(
+          value,
+          didResolver: resolver,
+          expectedDids: {classicalDoc.id},
+        );
         expect(result.isValid, isFalse, reason: '$value');
         expect(result.payload, isNull);
       }

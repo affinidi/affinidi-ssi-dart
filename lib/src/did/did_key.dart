@@ -136,14 +136,9 @@ DidDocument _buildOtherDoc(
 /// ML-DSA is signature-only, so the document carries no key agreement
 /// relationship. The verification method is a `Multikey`.
 ///
-/// Throws [SsiException] if [keyPart] is not a well-formed ML-DSA multikey.
+/// [keyPart] must already have been validated with [_decodeMlDsaMultikey];
+/// it is not decoded again here.
 DidDocument _buildMlDsaDoc(List<String> context, String id, String keyPart) {
-  if (_decodeMlDsaMultikey(keyPart) == null) {
-    throw SsiException(
-      message: 'Invalid ML-DSA key in $id.',
-      code: SsiExceptionType.invalidDidKey.code,
-    );
-  }
   final verificationKeyId = '$id#z$keyPart';
   final verification = VerificationMethodMultibase(
     id: verificationKeyId,
@@ -168,7 +163,7 @@ DidDocument _buildMlDsaDoc(List<String> context, String id, String keyPart) {
 Uint8List? _decodeMlDsaMultikey(String keyPart) {
   // The shortest ML-DSA key (ML-DSA-44) encodes to well over 1000 characters;
   // skip decoding anything shorter.
-  if (keyPart.length < 1000) return null;
+  if (keyPart.length < 1000 || keyPart.length > _maxKeyPartLength) return null;
   final Uint8List bytes;
   try {
     bytes = base58Bitcoin.decode(keyPart);
@@ -188,6 +183,10 @@ Uint8List? _decodeMlDsaMultikey(String keyPart) {
   }
   return null;
 }
+
+/// Longest key part of any supported did:key: ML-DSA-87 (2592 byte key plus a
+/// 2 byte multicodec prefix) encodes to about 3543 base58 characters.
+const _maxKeyPartLength = 3600;
 
 /// A utility class for working with the "did:key" method.
 ///
@@ -284,6 +283,14 @@ class DidKey {
 
   static DidDocument _buildDoc(String multibase, String id) {
     final keyPart = multibase.substring(1);
+    // The DID can come from an untrusted JWT `kid`; refuse oversized input
+    // before any base58 decoding, which is quadratic in its length.
+    if (keyPart.length > _maxKeyPartLength) {
+      throw SsiException(
+        message: 'did:key is too long to be a supported key.',
+        code: SsiExceptionType.invalidDidKey.code,
+      );
+    }
     if (_decodeMlDsaMultikey(keyPart) != null) {
       return _buildMlDsaDoc(_contextMultikey, id, keyPart);
     }
